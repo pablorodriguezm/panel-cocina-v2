@@ -1052,8 +1052,9 @@ function renderWeek() {
   const now = new Date();
   const all = events().map((e, idx) => ({ ...e, idx }));
   let html = "";
-  for (let i = 0; i < 7; i++) html += dayColumn(addDays(now, i), all, now);
+  for (let i = 0; i < 7; i++) html += dayColumn(addDays(now, i), all, now, { split: true });
   $("week").innerHTML = html;
+  fitEvents($("week"));
   bindEvents($("week"), all);
   bindMeals($("week"));
 }
