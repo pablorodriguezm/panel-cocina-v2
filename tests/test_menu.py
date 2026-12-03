@@ -170,11 +170,12 @@ def test_seasons_follow_the_calendar_and_filter_the_recipes():
 def test_swapping_a_dish_keeps_its_group_avoids_repeats_and_survives_restart(tmp_path):
     path = tmp_path / "menu.json"
     s = menu.Store(path)
-    day = date(2026, 11, 18)  # miércoles: comida de carne blanca
-    before = next(d for d in s.plan(day) if d["fecha"] == "2026-11-18")["comida"]
+    # El miércoles de esta semana: los cambios de semanas de hace más de 7 días se borran al guardar
+    day = menu.monday(date.today()) + timedelta(days=2)
+    before = next(d for d in s.plan(day) if d["fecha"] == day.isoformat())["comida"]
     assert s.swap(day, "comida") is True
     days = menu.Store(path).plan(day)
-    after = next(d for d in days if d["fecha"] == "2026-11-18")["comida"]
+    after = next(d for d in days if d["fecha"] == day.isoformat())["comida"]
     assert after["id"] != before["id"] and after["grupo"] == before["grupo"] and after["cambiado"] is True
     ids = [d[m]["id"] for d in days for m in ("comida", "cena")]
     assert len(ids) == len(set(ids))
@@ -184,9 +185,9 @@ def test_swapping_a_dish_keeps_its_group_avoids_repeats_and_survives_restart(tmp
     # Dando vueltas se vuelve al plato original y el cambio se borra
     for _ in range(10):
         s.swap(day, "comida")
-        if next(d for d in s.plan(day) if d["fecha"] == "2026-11-18")["comida"]["id"] == before["id"]:
+        if next(d for d in s.plan(day) if d["fecha"] == day.isoformat())["comida"]["id"] == before["id"]:
             break
-    assert "cambiado" not in next(d for d in s.plan(day) if d["fecha"] == "2026-11-18")["comida"]
+    assert "cambiado" not in next(d for d in s.plan(day) if d["fecha"] == day.isoformat())["comida"]
     assert s.changes.get("2026-11-16", {}) == {}
 
 
