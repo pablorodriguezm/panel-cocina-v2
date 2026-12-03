@@ -5,7 +5,7 @@ import pytest
 
 from app import avisos, cargador, config
 
-PAUSA, CONECTADO = "switch.v2c_trydan_pause_session", "binary_sensor.v2c_trydan_connected"
+PAUSA, CONECTADO = "switch.evse_192_168_1_227_pausar_sesion", "binary_sensor.evse_192_168_1_227_conectado"
 
 
 @pytest.fixture(autouse=True)

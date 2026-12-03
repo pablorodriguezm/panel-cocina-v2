@@ -47,8 +47,8 @@ hasta el siguiente cambio (empieza o acaba el tramo, o se desenchufa).
 cargador:
   nombre: V2C Trydan
   ip: 192.168.1.227                             # directo (API local del Trydan)
-  pausa: switch.v2c_trydan_pause_session        # respaldo: «Pausar sesión» de la integración V2C, encendido = en pausa
-  conectado: binary_sensor.v2c_trydan_connected # respaldo; sin él, coche.entidades.enchufado
+  pausa: switch.evse_192_168_1_227_pausar_sesion        # respaldo: «Pausar sesión» de la integración V2C, encendido = en pausa
+  conectado: binary_sensor.evse_192_168_1_227_conectado # respaldo; sin él, coche.entidades.enchufado
   margen_min: 10
   # despertar: switch.tesla_charge              # opcional
 ```
