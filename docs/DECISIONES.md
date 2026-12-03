@@ -42,3 +42,10 @@ Se gestionan en las apps de Apple y el panel solo los enseña.
 - **Recordatorios:** desde iOS 13 no están en CalDAV y no hay forma de leerlos desde un servidor. Por eso los envía
   un Atajo del iPhone a `POST /api/recordatorios`, y el panel guarda la última copia de cada lista en disco.
   Se descartaron `pyicloud` y similares: usan APIs no oficiales, piden 2FA cada cierto tiempo y se rompen.
+
+## Cargador del coche: del consejo a la orden
+
+«Mejores horas» empezó solo aconsejando. Desde diciembre de 2026, con el coche enchufado, el panel pausa el V2C
+Trydan fuera del tramo del coche y lo reanuda al empezar (`docs/CARGADOR.md`). Se hace por Home Assistant, con el
+interruptor «Pausar sesión» de su integración V2C, y no con el temporizador del Trydan: el horario cambia cada día
+y la integración no deja escribir las horas del temporizador. Lavavajillas y lavadora siguen siendo solo consejo.
