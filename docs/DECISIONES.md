@@ -46,6 +46,7 @@ Se gestionan en las apps de Apple y el panel solo los enseña.
 ## Cargador del coche: del consejo a la orden
 
 «Mejores horas» empezó solo aconsejando. Desde diciembre de 2026, con el coche enchufado, el panel pausa el V2C
-Trydan fuera del tramo del coche y lo reanuda al empezar (`docs/CARGADOR.md`). Se hace por Home Assistant, con el
-interruptor «Pausar sesión» de su integración V2C, y no con el temporizador del Trydan: el horario cambia cada día
-y la integración no deja escribir las horas del temporizador. Lavavajillas y lavadora siguen siendo solo consejo.
+Trydan fuera del tramo del coche y lo reanuda al empezar (`docs/CARGADOR.md`). Habla directo con el Trydan por su
+API local (así no depende de que Home Assistant esté en pie) y, si no contesta, por el interruptor «Pausar sesión»
+de la integración V2C de HA. Es una excepción a «HA es el pegamento»: el cargador está en la misma red y su API no
+pide clave. Pausar y reanudar, y no el temporizador del Trydan: el horario cambia cada día. Lavavajillas y lavadora siguen siendo solo consejo.

@@ -15,7 +15,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   - Calendario compartido «RIM Y PABLO»: iCloud → integración CalDAV de Home Assistant → este servicio.
   - Recordatorios (listas «Compra», «Casa»…): no están en CalDAV desde iOS 13, ningún servidor puede leerlos.
     Los envía un Atajo del iPhone a `POST /api/recordatorios` (`docs/RECORDATORIOS.md`). No propongas pyicloud.
-- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze). La tablet nunca habla con HA.
+- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze), salvo el cargador V2C (directo). La tablet nunca habla con HA.
 - **Luz:** tarifa PVPC por horas. Precio de la API pública de REE; recomendaciones de mejores horas (coche 4 h,
   lavavajillas y lavadora 2 h). Lavavajillas y lavadora solo aconsejan; el coche sí se programa (ver «Cargador»). Cada tramo dice lo que costaría con impuestos:
   el coche a la potencia de cada periodo de la 2.0TD (7 kW en valle, cargador y potencia contratada; 4,5 kW en llano y punta) y los
@@ -23,8 +23,9 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   carga (Model Y Gran Autonomía, 75 kWh); sin datos del coche, 4 h fijas.
 - **Coche:** solo el Tesla.
 - **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
-  tramo del coche de «Mejores horas» y lo reanuda al empezar, con el interruptor «Pausar sesión» de la integración V2C
-  de HA (`cargador.pausa`, entidad fija). El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
+  tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
+  192.168.1.227, `/write/Paused=1|0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
+  HA (`cargador.pausa`). Única excepción a que todo pase por HA. El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
   cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. Botones «Cargar ya» y
   «Manual» en «Mejores horas».
 - **Aire:** solo el Daikin «climate.daikinap69395_room_temperature» (a veces sin corriente); los de Salón y H. Diego no van.

@@ -3,6 +3,18 @@
 Con el coche enchufado, el panel carga el Tesla en el tramo que enseña «Mejores horas» (vista Energía): pausa el
 cargador fuera del tramo y lo reanuda al empezar. Código en `app/cargador.py`.
 
+## Cómo habla con el cargador
+
+1. **Directo al Trydan** (`cargador.ip`, 192.168.1.227): su API local, sin clave, la misma que usa la integración de
+   Home Assistant por dentro.
+   - `GET http://192.168.1.227/RealTimeData` → `ChargeState` (0 sin coche, 1 conectado, 2 cargando) y `Paused`.
+   - `GET http://192.168.1.227/write/Paused=1` pausa; `Paused=0` reanuda.
+2. **Respaldo por Home Assistant** (`cargador.pausa`): si el Trydan no contesta, el interruptor «Pausar sesión» de la
+   integración V2C. Sale un aviso («El Trydan no contesta en la red…»).
+
+La batería y el límite de carga del Tesla siguen viniendo de Home Assistant: sin ellos, el tramo es de 4 h fijas.
+La IP tiene que estar fija (reserva DHCP en el router).
+
 ## Qué hace
 
 | Situación | Cargador |
@@ -34,18 +46,20 @@ hasta el siguiente cambio (empieza o acaba el tramo, o se desenchufa).
 ```yaml
 cargador:
   nombre: V2C Trydan
-  pausa: switch.v2c_trydan_pause_session        # «Pausar sesión» de la integración V2C: encendido = en pausa
-  conectado: binary_sensor.v2c_trydan_connected # opcional; sin él, coche.entidades.enchufado
+  ip: 192.168.1.227                             # directo (API local del Trydan)
+  pausa: switch.v2c_trydan_pause_session        # respaldo: «Pausar sesión» de la integración V2C, encendido = en pausa
+  conectado: binary_sensor.v2c_trydan_connected # respaldo; sin él, coche.entidades.enchufado
   margen_min: 10
   # despertar: switch.tesla_charge              # opcional
 ```
 
-Sin `cargador.pausa` no hace nada. Los nombres de entidad, en Home Assistant → Ajustes → Dispositivos → V2C Trydan.
+Sin `ip` ni `pausa` no hace nada; con solo `ip`, no hay respaldo. Los nombres de entidad, en Home Assistant → Ajustes → Dispositivos → V2C Trydan.
 
 ## Problemas
 
 | Síntoma | Causa probable |
 |---|---|
-| Aviso «El panel no puede programar el cargador» | Entidad mal escrita o Home Assistant sin respuesta. Mira `/api/salud` → `cargador`. |
+| Aviso «El panel no puede programar el cargador» | Ni el Trydan ni Home Assistant contestan. Mira `/api/salud` → `cargador`. |
+| Aviso «El Trydan no contesta en la red» | El Trydan cambió de IP o se quedó sin wifi. Funciona por HA mientras tanto. Prueba `curl http://192.168.1.227/RealTimeData` desde ZimaOS. |
 | Se reanuda pero el Tesla no carga | El coche se durmió durante la pausa: configura `despertar` con el interruptor de carga del Tesla. |
 | Pone «Sin datos del cargador» | El sensor `conectado` (o el del coche) está `unavailable`. |

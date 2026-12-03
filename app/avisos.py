@@ -41,6 +41,9 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
         out.append({"id": "copias", "texto": f"{backups['error']}. Mira el stack «copias» en Portainer."})
     if charger and charger.get("configurado") and charger.get("error"):
         out.append({"id": "cargador", "texto": f"El panel no puede programar el cargador: {charger['error'].splitlines()[0]}"})
+    elif charger and charger.get("configurado") and charger.get("error_directo"):
+        out.append({"id": "cargador:directo", "texto": f"El Trydan no contesta en la red ({charger['error_directo'].splitlines()[0]}): "
+                                                       "se programa por Home Assistant."})
     if kitchen:
         if kitchen.get("error_sensor"):
             out.append({"id": "cocina:sensor", "texto": f"Sin el sensor de la cocina, no hay aviso de fogón olvidado: "

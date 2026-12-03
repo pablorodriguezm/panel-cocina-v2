@@ -185,3 +185,70 @@ def test_aviso_si_falla():
     out = avisos.build(datetime(2026, 12, 3, 12), sources={}, extra={}, lists=[], shelly={},
                        charger={"configurado": True, "error": "401 Unauthorized"})
     assert any(a["id"] == "cargador" for a in out)
+
+
+class FakeTrydan:
+    """La API local del Trydan: /RealTimeData y /write/Paused=…"""
+
+    def __init__(self, state=1, paused=0):
+        self.d = {"ChargeState": state, "Paused": paused}
+        self.down = False
+        self.urls = []
+
+    async def get(self, url, timeout=None):
+        import httpx
+        self.urls.append(url)
+        req = httpx.Request("GET", url)
+        if self.down:
+            raise httpx.ConnectTimeout("sin respuesta", request=req)
+        if url.endswith("/RealTimeData"):
+            return httpx.Response(200, json=self.d, request=req)
+        if "/write/Paused=" in url:
+            self.d["Paused"] = int(url.rsplit("=", 1)[1])
+            return httpx.Response(200, text="OK", request=req)
+        return httpx.Response(404, request=req)
+
+
+def direct_cfg(cfg, pausa=True):
+    cfg.write_text("ubicacion: {latitud: 0, longitud: 0, zona: Europe/Madrid}\n"
+                   f"cargador: {{ip: 192.168.1.227{', pausa: ' + PAUSA + ', conectado: ' + CONECTADO if pausa else ''}}}\n",
+                   encoding="utf-8")
+    config.load.cache_clear()
+
+
+def test_directo_al_trydan(tmp_path, cfg):
+    direct_cfg(cfg)
+    ha, trydan = FakeHA(), FakeTrydan()
+    ch, clock, _ = make(tmp_path, ha, "2026-12-03T21:00", rec())
+    ch.client = trydan
+    run(ch.step())
+    assert trydan.d["Paused"] == 1 and ha.calls == [] and ch.status["via"] == "directo"
+    assert "http://192.168.1.227/write/Paused=1" in trydan.urls
+    clock.t = datetime.fromisoformat("2026-12-04T03:00")
+    run(ch.step())
+    assert trydan.d["Paused"] == 0
+    trydan.d["ChargeState"] = 0  # desenchufado
+    run(ch.step())
+    assert ch.reason == "desconectado"
+
+
+def test_si_el_trydan_no_contesta_va_por_home_assistant(tmp_path, cfg):
+    direct_cfg(cfg)
+    ha, trydan = FakeHA(), FakeTrydan()
+    trydan.down = True
+    ch, _, _ = make(tmp_path, ha, "2026-12-03T21:00", rec())
+    ch.client = trydan
+    run(ch.step())
+    assert ha.calls == [("switch", "turn_on", PAUSA)] and ch.status["via"] == "home_assistant"
+    out = avisos.build(datetime(2026, 12, 3, 21), sources={}, extra={}, lists=[], shelly={}, charger=ch.health())
+    assert any(a["id"] == "cargador:directo" for a in out)
+
+
+def test_solo_directo_y_sin_respuesta_es_error(tmp_path, cfg):
+    direct_cfg(cfg, pausa=False)
+    trydan = FakeTrydan()
+    trydan.down = True
+    ch, _, _ = make(tmp_path, None, "2026-12-03T21:00", rec())
+    ch.client = trydan
+    with pytest.raises(RuntimeError):
+        run(ch.step())

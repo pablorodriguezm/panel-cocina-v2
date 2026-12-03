@@ -2,9 +2,11 @@
 
 Con el coche enchufado, el panel pausa el cargador fuera del tramo más barato y lo reanuda al empezar el tramo, el
 mismo que enseña «Mejores horas» (lo que le falta a la batería hasta su límite, a la potencia de cada periodo).
-- Se hace con el interruptor «Pausar sesión» de la integración V2C de Home Assistant (encendido = en pausa). Es la
-  única orden del cargador, siempre a la misma entidad (config.yaml «cargador.pausa»); la tablet solo elige entre
-  automático, «cargar ya» y no tocar nada.
+- Directo al Trydan por su API local (config.yaml «cargador.ip»): `GET /RealTimeData` para saber si hay coche
+  (`ChargeState`: 0 sin coche, 1 conectado, 2 cargando) y si está en pausa (`Paused`), y `GET /write/Paused=1|0`
+  para pausar o reanudar. Si el Trydan no contesta, de respaldo por Home Assistant: el interruptor «Pausar sesión»
+  de la integración V2C («cargador.pausa», encendido = en pausa). Pausar o reanudar es la única orden; la tablet
+  solo elige entre automático, «cargar ya» y no tocar nada.
 - Mientras el tramo no ha empezado se recalcula (a las 20:30 sale el precio de mañana y puede haber uno mejor); en
   cuanto empieza, queda fijo hasta su final más un margen. Si al acabar aún le falta, se busca el siguiente tramo.
 - Sin tramo barato (p. ej. por la tarde, sin el precio de mañana) se queda en pausa esperando.
@@ -19,6 +21,8 @@ import json
 import logging
 import os
 import tempfile
+
+import httpx
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -30,13 +34,19 @@ LOG = logging.getLogger("panel.cargador")
 STEP_S = 30
 DEFAULTS = {"nombre": "Cargador", "margen_min": 10}
 OFF_STATES = ("unavailable", "unknown", None)
+TIMEOUT = 5
 
 
 def cfg() -> dict | None:
+    """La sección «cargador», con «ip» (directo), «pausa» (Home Assistant) o las dos; si no, None."""
     c = config.load().get("cargador")
-    if not isinstance(c, dict) or not str(c.get("pausa") or "").startswith("switch."):
+    if not isinstance(c, dict):
         return None
-    return {**DEFAULTS, **c}
+    c = {**DEFAULTS, **c}
+    if not str(c.get("pausa") or "").startswith("switch."):
+        c["pausa"] = None
+    c["ip"] = str(c.get("ip") or "").strip() or None
+    return c if c["ip"] or c["pausa"] else None
 
 
 def _on(st: dict | None) -> bool | None:
@@ -83,8 +93,9 @@ class Charger:
     """`recommendation`: devuelve la recomendación «coche» de «Mejores horas» (o None)."""
 
     def __init__(self, ha, recommendation: Callable[[], Awaitable[dict | None]], path: Path | None = None,
-                 clock: Callable[[], datetime] | None = None):
+                 clock: Callable[[], datetime] | None = None, client: httpx.AsyncClient | None = None):
         self.ha = ha
+        self.client = client        # para hablar directo con el Trydan (None: solo Home Assistant)
         self.recommendation = recommendation
         self.path = path or DATA_PATH
         self.clock = clock or (lambda: datetime.now(config.zone()).replace(tzinfo=None))
@@ -96,7 +107,7 @@ class Charger:
         self.plugged: bool | None = None
         self.paused: bool | None = None
         self.reason = "desconectado"
-        self.status: dict = {"error": None, "ultima_orden": None}
+        self.status: dict = {"error": None, "ultima_orden": None, "via": None, "error_directo": None}
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
             self.auto, self.forced = bool(d.get("automatico", True)), bool(d.get("forzar", False))
@@ -115,21 +126,60 @@ class Charger:
         except OSError as e:
             LOG.warning("No se puede guardar el estado del cargador: %s", e)
 
-    async def _read(self, c: dict) -> None:
+    async def _read_direct(self, c: dict) -> None:
+        r = await self.client.get(f"http://{c['ip']}/RealTimeData", timeout=TIMEOUT)
+        r.raise_for_status()
+        d = r.json()
+        self.plugged = int(d["ChargeState"]) in (1, 2)
+        self.paused = int(d["Paused"]) == 1
+
+    async def _read_ha(self, c: dict) -> None:
         """Enchufado (el sensor del cargador o, si no hay, el del coche) y si está en pausa."""
-        ids = [c["pausa"]] + [c[k] for k in ("conectado",) if c.get(k)]
         car_plug = ((config.load().get("coche") or {}).get("entidades") or {}).get("enchufado")
-        if not c.get("conectado") and car_plug:
-            ids.append(car_plug)
-        st = await self.ha.states(ids)
+        plug = c.get("conectado") or car_plug
+        st = await self.ha.states([c["pausa"]] + ([plug] if plug else []))
         self.paused = _on(st.get(c["pausa"]))
-        self.plugged = _on(st.get(c.get("conectado") or car_plug)) if (c.get("conectado") or car_plug) else None
+        self.plugged = _on(st.get(plug)) if plug else None
+
+    def _direct(self, c: dict) -> bool:
+        return bool(c["ip"]) and self.client is not None
+
+    def _ha(self, c: dict) -> bool:
+        return bool(c["pausa"]) and self.ha is not None
+
+    async def _read(self, c: dict) -> None:
+        """Directo al Trydan; si no contesta, por Home Assistant."""
+        if self._direct(c):
+            try:
+                await self._read_direct(c)
+                self.status["via"], self.status["error_directo"] = "directo", None
+                return
+            except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+                self.status["error_directo"] = f"{c['ip']}: {e or type(e).__name__}"
+                if not self._ha(c):
+                    raise RuntimeError(f"El Trydan ({c['ip']}) no contesta: {e or type(e).__name__}") from e
+                LOG.warning("Trydan sin respuesta, por Home Assistant: %s", e)
+        if self._ha(c):
+            await self._read_ha(c)
+            self.status["via"] = "home_assistant"
 
     async def _send(self, c: dict, want: str) -> None:
-        if self.ha is not None:
+        sent = False
+        if self._direct(c):
+            try:
+                r = await self.client.get(f"http://{c['ip']}/write/Paused={1 if want == 'pausa' else 0}", timeout=TIMEOUT)
+                r.raise_for_status()
+                sent = True
+                self.status["via"], self.status["error_directo"] = "directo", None
+            except httpx.HTTPError as e:
+                self.status["error_directo"] = f"{c['ip']}: {e or type(e).__name__}"
+                if not self._ha(c):
+                    raise RuntimeError(f"El Trydan ({c['ip']}) no contesta: {e or type(e).__name__}") from e
+        if not sent and self._ha(c):
             await self.ha.call("switch", "turn_on" if want == "pausa" else "turn_off", {"entity_id": c["pausa"]})
-            if want == "carga" and c.get("despertar"):  # el Tesla, por si se durmió durante la pausa
-                await self.ha.call("switch", "turn_on", {"entity_id": c["despertar"]})
+            self.status["via"] = "home_assistant"
+        if want == "carga" and c.get("despertar") and self.ha is not None:  # el Tesla, por si se durmió en la pausa
+            await self.ha.call("switch", "turn_on", {"entity_id": c["despertar"]})
         self.paused = want == "pausa"
         self.sent = want
         self.status["ultima_orden"] = {"orden": want, "hora": self.clock().isoformat(timespec="seconds")}
@@ -140,8 +190,7 @@ class Charger:
         if not c:
             return
         now = self.clock()
-        if self.ha is not None:
-            await self._read(c)
+        await self._read(c)
         if self.plugged is None:
             self.reason = "sin_datos"  # sensor sin datos: no se toca nada
             return
@@ -207,7 +256,10 @@ class Charger:
         if not c:
             return None
         return {"nombre": c["nombre"], "automatico": self.auto, "cargar_ya": self.forced, "enchufado": self.plugged,
-                "en_pausa": self.paused, "estado": self.reason, "plan": self.plan, "error": self.status["error"]}
+                "en_pausa": self.paused, "estado": self.reason, "plan": self.plan, "error": self.status["error"],
+                "via": self.status["via"]}
 
     def health(self) -> dict:
-        return {"configurado": cfg() is not None, **self.status, "estado": self.reason, "automatico": self.auto}
+        c = cfg()
+        return {"configurado": c is not None, "ip": c and c["ip"], "entidad_respaldo": c and c["pausa"], **self.status,
+                "estado": self.reason, "automatico": self.auto}

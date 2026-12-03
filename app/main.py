@@ -108,11 +108,12 @@ async def lifespan(_: FastAPI):
     # Temporizadores y fogón olvidado: cada 30 s, también con la tablet bloqueada (en la demo, sin Home Assistant)
     state["kitchen"] = cocina.Kitchen(None if DEMO else ha)
     kitchen_task = asyncio.create_task(state["kitchen"].run())
-    # Cargador del coche: lo pausa y lo reanuda según el tramo del coche de «Mejores horas» (cada 30 s)
+    # Cargador del coche: lo pausa y lo reanuda según el tramo del coche de «Mejores horas» (cada 30 s), directo al
+    # Trydan y, si no contesta, por Home Assistant
     async def _car_rec():
         luz = _energy_view(await state["prices"].get(), (await state["car"].get())["data"])
         return next((r for r in (luz["data"] or {}).get("recommendations", []) if r["id"] == "coche"), None)
-    state["charger"] = cargador.Charger(None if DEMO else ha, _car_rec)
+    state["charger"] = cargador.Charger(None if DEMO else ha, _car_rec, client=None if DEMO else client)
     if DEMO:
         state["charger"].plugged, state["charger"].paused = True, True
     charger_task = asyncio.create_task(state["charger"].run())
@@ -245,8 +246,8 @@ async def charger_mode(body: dict):
         await state["charger"].set_mode(str(body.get("modo")))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    except httpx.HTTPError as e:
-        raise HTTPException(502, f"Home Assistant: {e}")
+    except (httpx.HTTPError, RuntimeError) as e:
+        raise HTTPException(502, f"Cargador: {e}")
     return state["charger"].view()
 
 
