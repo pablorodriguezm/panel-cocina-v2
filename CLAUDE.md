@@ -15,19 +15,25 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   - Calendario compartido «RIM Y PABLO»: iCloud → integración CalDAV de Home Assistant → este servicio.
   - Recordatorios (listas «Compra», «Casa»…): no están en CalDAV desde iOS 13, ningún servidor puede leerlos.
     Los envía un Atajo del iPhone a `POST /api/recordatorios` (`docs/RECORDATORIOS.md`). No propongas pyicloud.
-- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze). La tablet nunca habla con HA.
+- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze), salvo el cargador V2C (directo). La tablet nunca habla con HA.
 - **Luz:** tarifa PVPC por horas. Precio de la API pública de REE; recomendaciones de mejores horas (coche 4 h,
-  lavavajillas y lavadora 2 h) que solo aconsejan, no encienden nada. Cada tramo dice lo que costaría con impuestos:
+  lavavajillas y lavadora 2 h). Lavavajillas y lavadora solo aconsejan; el coche sí se programa (ver «Cargador»). Cada tramo dice lo que costaría con impuestos:
   el coche a la potencia de cada periodo de la 2.0TD (7 kW en valle, cargador y potencia contratada; 4,5 kW en llano y punta) y los
   electrodomésticos con 0,65 kWh por ciclo. El tramo del coche dura lo que le falta a la batería hasta su límite de
   carga (Model Y Gran Autonomía, 75 kWh); sin datos del coche, 4 h fijas.
 - **Coche:** solo el Tesla.
+- **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
+  tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
+  192.168.1.227, `/write/Paused=1|0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
+  HA (`cargador.pausa`). Única excepción a que todo pase por HA. El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
+  cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. Botones «Cargar ya» y
+  «Manual» en «Mejores horas».
 - **Aire:** solo el Daikin «climate.daikinap69395_room_temperature» (a veces sin corriente); los de Salón y H. Diego no van.
 - **Precio de la luz:** el PVPC de REE coincide con el sensor `sensor.esios_pvpc` de HA. El día del cambio de hora
   hay 25 horas (dos «02:00»). En la interfaz, el precio de ahora tiene que verse antes que la media.
 - **Casa** (app/house.py): calefacción Netatmo (termostato de la caldera y válvulas), aire Daikin, temperaturas de
   las estancias y la música del Echo Dot de la cocina. Es lo único que da órdenes a Home Assistant (además de los
-  anuncios de la cocina): solo a las entidades de config.yaml, con consigna acotada, modos y presets permitidos,
+  anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml, con consigna acotada, modos y presets permitidos,
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
 - **Usuarios:** pantalla de bloqueo con avatar de Pablo y de Rim, **sin PIN**. Lo común igual para los dos;

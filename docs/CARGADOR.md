@@ -1,0 +1,65 @@
+# Cargador V2C Trydan
+
+Con el coche enchufado, el panel carga el Tesla en el tramo que enseña «Mejores horas» (vista Energía): pausa el
+cargador fuera del tramo y lo reanuda al empezar. Código en `app/cargador.py`.
+
+## Cómo habla con el cargador
+
+1. **Directo al Trydan** (`cargador.ip`, 192.168.1.227): su API local, sin clave, la misma que usa la integración de
+   Home Assistant por dentro.
+   - `GET http://192.168.1.227/RealTimeData` → `ChargeState` (0 sin coche, 1 conectado, 2 cargando) y `Paused`.
+   - `GET http://192.168.1.227/write/Paused=1` pausa; `Paused=0` reanuda.
+2. **Respaldo por Home Assistant** (`cargador.pausa`): si el Trydan no contesta, el interruptor «Pausar sesión» de la
+   integración V2C. Sale un aviso («El Trydan no contesta en la red…»).
+
+La batería y el límite de carga del Tesla siguen viniendo de Home Assistant: sin ellos, el tramo es de 4 h fijas.
+La IP tiene que estar fija (reserva DHCP en el router).
+
+## Qué hace
+
+| Situación | Cargador |
+|---|---|
+| Enchufado, el tramo aún no ha empezado | En pausa. El tramo se recalcula hasta que empieza (a las 20:30 sale el precio de mañana y puede haber uno mejor). |
+| Dentro del tramo (hasta su final + `margen_min`) | Sin pausa. El tramo queda fijo. Si se configura `despertar`, enciende la carga del Tesla. |
+| Acaba el tramo y aún le falta | Busca el siguiente tramo barato (puede ser el de ahora mismo). |
+| Sin tramo barato (tarde, sin el precio de mañana) | En pausa, esperando. |
+| Batería en su límite | En pausa. |
+| Desenchufado | Quita la pausa que haya puesto él y olvida el plan y «Cargar ya». Si el panel se cae, el coche carga como siempre. |
+| Sensor sin datos | No toca nada. |
+
+El tramo es el mismo de «Mejores horas»: lo que le falta a la batería hasta su límite (75 kWh, eficiencia 0,9), a
+7 kW en valle y 4,5 kW en llano y punta, y solo si sale por debajo de la media del día.
+
+Solo manda una orden cuando cambia lo que quiere. Si alguien pausa o reanuda desde la app de V2C, el panel lo respeta
+hasta el siguiente cambio (empieza o acaba el tramo, o se desenchufa).
+
+## Botones (en «Mejores horas», fila 🔌)
+
+- **Cargar ya:** carga sin esperar al tramo, hasta desenchufar. «Esperar al tramo» lo deshace.
+- **Manual:** el panel deja de tocar el cargador (y quita la pausa que hubiera puesto). «Automático» lo devuelve.
+
+`POST /api/cargador` con `{"modo": "automatico" | "cargar_ya" | "manual"}`. El estado se guarda en
+`/data/cargador.json` y sobrevive a un reinicio.
+
+## Configuración
+
+```yaml
+cargador:
+  nombre: V2C Trydan
+  ip: 192.168.1.227                             # directo (API local del Trydan)
+  pausa: switch.evse_192_168_1_227_pausar_sesion        # respaldo: «Pausar sesión» de la integración V2C, encendido = en pausa
+  conectado: binary_sensor.evse_192_168_1_227_conectado # respaldo; sin él, coche.entidades.enchufado
+  margen_min: 10
+  # despertar: switch.tesla_charge              # opcional
+```
+
+Sin `ip` ni `pausa` no hace nada; con solo `ip`, no hay respaldo. Los nombres de entidad, en Home Assistant → Ajustes → Dispositivos → V2C Trydan.
+
+## Problemas
+
+| Síntoma | Causa probable |
+|---|---|
+| Aviso «El panel no puede programar el cargador» | Ni el Trydan ni Home Assistant contestan. Mira `/api/salud` → `cargador`. |
+| Aviso «El Trydan no contesta en la red» | El Trydan cambió de IP o se quedó sin wifi. Funciona por HA mientras tanto. Prueba `curl http://192.168.1.227/RealTimeData` desde ZimaOS. |
+| Se reanuda pero el Tesla no carga | El coche se durmió durante la pausa: configura `despertar` con el interruptor de carga del Tesla. |
+| Pone «Sin datos del cargador» | El sensor `conectado` (o el del coche) está `unavailable`. |

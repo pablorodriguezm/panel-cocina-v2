@@ -1266,7 +1266,49 @@ function renderEnergy() {
     return `<div class="rec bad"><span class="e">⛔</span><div class="t"><small>Mejor evitar</small><b>hoy ${hm(s)}–${hm(f)}</b></div><span class="p">${euros(e.avoid.avg_eur_kwh)} €</span></div>`;
   })() : "";
   const costNote = e.recommendations.some((r) => r.coste) ? `<p class="note rec-note">Coste con impuestos. El coche, lo que le falta hasta su límite, a la potencia de cada periodo.</p>` : "";
-  $("best").innerHTML = head("🕑", "Mejores horas", "#3BA55C") + `<div class="recs">${recs}${wait}${avoid}</div>${costNote}`;
+  $("best").innerHTML = head("🕑", "Mejores horas", "#3BA55C") + `<div class="recs">${recs}${chargerLine()}${wait}${avoid}</div>${costNote}`;
+  $("best").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => chargerMode(b.dataset.ev)));
+}
+
+// El cargador V2C: el panel lo pausa fuera del tramo del coche y lo reanuda al empezar (app/cargador.py)
+function chargerLine() {
+  const c = state.home?.cargador;
+  if (!c) return "";
+  const now = new Date();
+  const p = c.plan && !c.plan.completa ? { s: localTime(c.plan.inicio), f: localTime(c.plan.fin) } : null;
+  const text = {
+    desconectado: "El coche no está enchufado",
+    sin_datos: "Sin datos del cargador",
+    programado: p ? `En pausa · empieza ${relDay(p.s, now)} a las ${hm(p.s)}` : "En pausa",
+    cargando: p ? `Cargando hasta las ${hm(p.f)}` : "Cargando",
+    esperando: "En pausa · esperando un tramo barato",
+    completa: "En pausa · batería en su límite",
+    cargar_ya: "Cargando ya, sin esperar al tramo",
+    manual: "Manual: el panel no lo toca",
+  }[c.estado] || c.estado;
+  const busy = state.chargerBusy ? " disabled" : "";
+  const btns = [];
+  if (c.automatico && !c.cargar_ya && c.enchufado && c.estado !== "cargando") btns.push(`<button class="ev-btn" data-ev="cargar_ya"${busy}>Cargar ya</button>`);
+  if (c.cargar_ya) btns.push(`<button class="ev-btn" data-ev="automatico"${busy}>Esperar al tramo</button>`);
+  btns.push(c.automatico ? `<button class="ev-btn soft" data-ev="manual"${busy}>Manual</button>`
+    : `<button class="ev-btn" data-ev="automatico"${busy}>Automático</button>`);
+  const err = state.chargerError || c.error;
+  return `<div class="rec charger"><span class="e">🔌</span><div class="t"><small>${esc(c.nombre)}</small><b>${esc(text)}</b>
+    ${err ? `<span class="cost err">${esc(err)}</span>` : ""}<div class="ev-btns">${btns.join("")}</div></div></div>`;
+}
+
+async function chargerMode(modo) {
+  state.chargerBusy = true;
+  state.chargerError = null;
+  renderEnergy();
+  try {
+    const r = await fetch("/api/cargador", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modo }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "No se ha podido");
+    if (state.home) state.home.cargador = data;
+  } catch (e) { state.chargerError = e.message || "No se ha podido"; }
+  state.chargerBusy = false;
+  renderEnergy();
 }
 
 // ---------- Calefacción: ¿gas o aire? ----------

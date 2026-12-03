@@ -45,7 +45,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import aire, avisos, calefaccion, calendarios, cocina, config, copias, iptv, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
+from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, iptv, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -108,7 +108,17 @@ async def lifespan(_: FastAPI):
     # Temporizadores y fogón olvidado: cada 30 s, también con la tablet bloqueada (en la demo, sin Home Assistant)
     state["kitchen"] = cocina.Kitchen(None if DEMO else ha)
     kitchen_task = asyncio.create_task(state["kitchen"].run())
+    # Cargador del coche: lo pausa y lo reanuda según el tramo del coche de «Mejores horas» (cada 30 s), directo al
+    # Trydan y, si no contesta, por Home Assistant
+    async def _car_rec():
+        luz = _energy_view(await state["prices"].get(), (await state["car"].get())["data"])
+        return next((r for r in (luz["data"] or {}).get("recommendations", []) if r["id"] == "coche"), None)
+    state["charger"] = cargador.Charger(None if DEMO else ha, _car_rec, client=None if DEMO else client)
+    if DEMO:
+        state["charger"].plugged, state["charger"].paused = True, True
+    charger_task = asyncio.create_task(state["charger"].run())
     yield
+    charger_task.cancel()
     kitchen_task.cancel()
     if task:
         task.cancel()
@@ -173,6 +183,7 @@ async def home():
         "calendarios_extra": {"data": (await state["extra"].get())["data"], "stale": False, "error": None},
         "recordatorios": {"data": _lists(), "stale": False, "error": None},
         "coche": await state["car"].get(),
+        "cargador": state["charger"].view(),
         "avisos": await _alerts(),
     }
 
@@ -184,7 +195,7 @@ async def _alerts() -> list[dict]:
                         lists=state["reminders"].view(config.reminder_lists()),
                         shelly=state["shelly"].status, backups=state["backups"].status(),
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
-                        podcasts=state["podcasts"].status())
+                        podcasts=state["podcasts"].status(), charger=state["charger"].health())
 
 
 @app.get("/api/usuario/{user_id}")
@@ -228,6 +239,18 @@ async def house_command(action: str, request: Request):
     return await state["house"].get()
 
 
+@app.post("/api/cargador")
+async def charger_mode(body: dict):
+    """{"modo": "automatico" | "cargar_ya" | "manual"}"""
+    try:
+        await state["charger"].set_mode(str(body.get("modo")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except (httpx.HTTPError, RuntimeError) as e:
+        raise HTTPException(502, f"Cargador: {e}")
+    return state["charger"].view()
+
+
 @app.get("/api/salud")
 async def health():
     out = {}
@@ -244,6 +267,7 @@ async def health():
     out["copias"] = state["backups"].status()
     out["tv_mi_lista"] = state["iptv"].status()
     out["cocina"] = state["kitchen"].health()
+    out["cargador"] = state["charger"].health()
     out["podcasts"] = state["podcasts"].status()
     out["avisos"] = await _alerts()
     return out

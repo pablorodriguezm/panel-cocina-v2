@@ -57,6 +57,17 @@ coche:
       tras_izq: sensor.tesla_tire_pressure_rear_left
       tras_der: sensor.tesla_tire_pressure_rear_right
 
+# Cargador V2C Trydan (docs/CARGADOR.md). Con el coche enchufado, el panel lo pausa fuera del tramo del coche de
+# «Mejores horas» y lo reanuda al empezar. Directo al Trydan por su IP (fíjala en el router); si no contesta, por la
+# integración V2C de Home Assistant. Sin «ip» ni «pausa», no hace nada.
+cargador:
+  nombre: V2C Trydan
+  ip: 192.168.1.227                             # API local del Trydan, sin clave
+  pausa: switch.evse_192_168_1_227_pausar_sesion        # respaldo por HA: «Pausar sesión», encendido = en pausa
+  conectado: binary_sensor.evse_192_168_1_227_conectado # respaldo por HA; sin él, coche.entidades.enchufado
+  margen_min: 10                                # sigue cargando estos minutos tras el final del tramo
+  # despertar: switch.tesla_charge              # opcional: lo enciende al empezar el tramo, por si el Tesla se durmió
+
 # Recomendaciones según el PVPC: el tramo de N horas seguidas más barato desde ahora (hoy o mañana),
 # solo si su media está por debajo de la media de su día.
 # La casa (vista «Casa»). Es la única parte del panel que da órdenes a Home Assistant, y solo sobre estas

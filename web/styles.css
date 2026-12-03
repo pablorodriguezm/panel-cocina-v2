@@ -252,6 +252,13 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .rec .p { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
 .rec.ok .p { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
 .rec.bad .p { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
+.rec.charger { padding-top: 8px; border-top: 1px solid var(--line); }
+.rec .t .cost.err { color: var(--red); }
+.ev-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ev-btn { padding: 7px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--green);
+  background: color-mix(in srgb, var(--green) 13%, transparent); white-space: nowrap; }
+.ev-btn.soft { color: var(--ink-soft); background: var(--highlight); }
+.ev-btn:disabled { opacity: .5; }
 
 .battery { display: flex; align-items: center; gap: 16px; margin: 6px 0 14px; }
 .cell { position: relative; flex: none; width: 150px; height: 72px; border: 4px solid var(--ink-soft); border-radius: 14px; padding: 4px; }
