@@ -115,7 +115,9 @@ async def commute(user_id: str) -> dict | None:
 _HOUSE = {
     "calefaccion": {"nombre": "Calefacción", "termostato": None, "valvulas": []},
     "temperaturas": [{"entidad": e, "nombre": n, "temp": t, "icono": i, "humedad": None} for e, n, t, i in
-                     [("sensor.entrada", "Entrada", 13.7, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]],
+                     [("sensor.entrada", "Entrada", 13.7, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]]
+                    + [{"entidad": "sensor.h_ninos", "nombre": "H. Niños", "temp": 21.1, "icono": "🧸", "humedad": None,
+                        "valvula": "climate.ninos"}],
     "musica": {"nombre": "Echo Dot Cocina", "estado": "paused", "titulo": "Purple Rain", "artista": "Prince", "album": None, "volumen": 0.34},
 }
 
@@ -125,7 +127,8 @@ def _clim(entity, name, mode, action, cur, target, presets=(), preset=None, mode
     return {"entidad": entity, "nombre": name, "disponible": True, "modo": mode, "accion": action, "actual": cur,
             "consigna": target, "min": 7, "max": 30, "paso": 0.5, "preset": preset,
             "modos": [{"id": m, "nombre": MODE_NAMES[m]} for m in modes],
-            "presets": [{"id": p, "nombre": PRESET_NAMES[p]} for p in presets], "icono": icon_for(name, icon), "humedad": hum}
+            "presets": [{"id": p, "nombre": PRESET_NAMES[p]} for p in presets], "icono": icon_for(name, icon), "humedad": hum,
+            "pausable": True, "en_pausa": False}
 
 
 _PRESETS = ("schedule", "away", "boost", "frost_guard")
@@ -169,6 +172,11 @@ def house_command(action: str, body: dict) -> None:
         c["preset"] = body["preset"]
         if body["preset"] == "boost":
             c.update(modo="heat", accion="heating")
+    elif action == "pausa":
+        if body.get("pausar") is True:
+            c.update(modo="heat", preset="manual", consigna=7.0, accion="idle", en_pausa=True)
+        else:
+            c.update(modo="auto", preset="schedule", consigna=19.0, en_pausa=False)
     elif action == "modo":
         c["modo"] = body["modo"]
         if body["modo"] == "off":

@@ -5,8 +5,8 @@ del día con la consigna y cuándo ha calentado, la comparación con ayer y el r
 
 Es la única parte del panel que da órdenes a Home Assistant. Para que la tablet no pueda hacer cualquier cosa:
 - solo se aceptan las entidades que están en config.yaml (sección «casa»);
-- solo estas órdenes: consigna, preset y modo de un climate.* (en las válvulas, «Pausa» es el modo off y volver al
-  programa, el modo auto), encender o cortar la corriente de un aire (su
+- solo estas órdenes: consigna, preset y modo de un climate.*, y la «Pausa» de cada habitación (modo off, o la
+  consigna al mínimo en las válvulas de Netatmo, que no tienen off; reanudar es volver al programa, modo auto), encender o cortar la corriente de un aire (su
   interruptor «corriente» de config.yaml), y reproducir, pausar, saltar y volumen del Echo;
 - la consigna se ajusta a los límites y al paso que da la propia entidad, y los modos y presets tienen que estar
   tanto en config.yaml como en la entidad.
@@ -14,6 +14,8 @@ Es la única parte del panel que da órdenes a Home Assistant. Para que la table
 from __future__ import annotations
 
 import bisect
+import re
+import unicodedata
 from datetime import datetime, time, timedelta, timezone
 from statistics import fmean
 from zoneinfo import ZoneInfo
@@ -22,7 +24,7 @@ from . import config
 
 MODE_NAMES = {"off": "Apagado", "heat": "Calor", "cool": "Frío", "heat_cool": "Auto", "auto": "Auto",
               "fan_only": "Ventilador", "dry": "Seco"}
-PRESET_NAMES = {"schedule": "Programa", "away": "Fuera", "boost": "Boost", "frost_guard": "Antihielo",
+PRESET_NAMES = {"schedule": "Programa", "away": "Fuera", "boost": "Boost", "frost_guard": "Antihielo", "manual": "Manual",
                 "none": "Normal", "comfort": "Confort", "eco": "Eco", "home": "Casa", "sleep": "Noche"}
 # Modos de la calefacción que se pueden elegir desde la tablet. Netatmo: auto = el programa, off = esa habitación
 # apagada (la «Pausa» de cada habitación), heat = consigna manual (la pone la propia consigna).
@@ -173,6 +175,7 @@ def _climate(st: dict | None, name: str | None, allowed_modes=None, allowed_pres
         "consigna": _num(a.get("temperature")),
         "min": _num(a.get("min_temp")), "max": _num(a.get("max_temp")), "paso": _num(a.get("target_temp_step")) or 0.5,
         "preset": a.get("preset_mode"),
+        "preset_nombre": (allowed_presets or {}).get(a.get("preset_mode")) or PRESET_NAMES.get(a.get("preset_mode"), a.get("preset_mode")),
         "modos": [{"id": m, "nombre": MODE_NAMES.get(m, m)} for m in modes],
         "presets": [{"id": p, "nombre": (allowed_presets or {}).get(p) or PRESET_NAMES.get(p, p)} for p in presets],
     }
@@ -181,6 +184,27 @@ def _climate(st: dict | None, name: str | None, allowed_modes=None, allowed_pres
 def _extras(x: dict, name: str | None, states: dict[str, dict | None]) -> dict:
     hum = states.get(x["humedad"]) if x.get("humedad") else None
     return {"icono": icon_for(name, x.get("icono")), "humedad": _num(hum.get("state")) if hum else None}
+
+
+def _pause_info(st: dict, heat_modes: list[str]) -> dict:
+    """La «Pausa» de una habitación. Con modo off (el termostato de Netatmo lo tiene), off; las válvulas de Netatmo no
+    lo tienen en HA, así que su pausa es la consigna al mínimo (7 °C, en manual). Reanudar: volver al programa."""
+    a = st.get("attributes", {})
+    hvac = a.get("hvac_modes") or []
+    lo = _num(a.get("min_temp"))
+    off = "off" in hvac and "off" in heat_modes
+    can_resume = "auto" in hvac and "auto" in heat_modes
+    sp = _num(a.get("temperature"))
+    at_min = (lo is not None and sp is not None and sp <= lo + 0.01
+              and (st.get("state") == "heat" or a.get("preset_mode") == "manual"))
+    return {"pausable": can_resume and (off or lo is not None), "en_pausa": st.get("state") == "off" or at_min}
+
+
+def room_key(name: str | None) -> str:
+    """El nombre de una estancia sin tildes ni palabras de relleno: «Habitación entrada» y «H. Entrada» son la misma."""
+    s = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    words = [w for w in re.sub(r"[^a-z0-9]+", " ", s).split() if w not in ("habitacion", "hab", "h", "cuarto", "de", "del", "la", "el")]
+    return " ".join(words)
 
 
 def build(states: dict[str, dict | None]) -> dict:
@@ -192,8 +216,9 @@ def build(states: dict[str, dict | None]) -> dict:
     heat_modes = _heat_modes()
 
     def room(x: dict) -> dict | None:
-        v = _climate(states.get(x["entidad"]), x["nombre"], allowed_modes=heat_modes, allowed_presets=presets)
-        return v and {**v, **_extras(x, v["nombre"], states)}
+        st = states.get(x["entidad"])
+        v = _climate(st, x["nombre"], allowed_modes=heat_modes, allowed_presets=presets)
+        return v and {**v, **_extras(x, v["nombre"], states), **_pause_info(st, heat_modes)}
 
     t = _thermostat()
     if t:
@@ -220,12 +245,18 @@ def build(states: dict[str, dict | None]) -> dict:
                 v["corriente"] = {"entidad": sw, "encendida": bool(st) and st.get("state") == "on",
                                   "disponible": bool(st) and st.get("state") not in ("unavailable", "unknown")}
             out["aire"].append(v)
+    # Un sensor de una estancia que ya tiene válvula (mismo nombre, o «valvula:» en config.yaml) no se repite en la
+    # lista de temperaturas: se marca con la válvula a la que pertenece
+    heated = [out["calefaccion"]["termostato"], *out["calefaccion"]["valvulas"]] if out.get("calefaccion") else []
+    by_key = {room_key(v["nombre"]): v["entidad"] for v in heated if v}
     temps = []
-    for t in _named(c.get("temperaturas")):
+    for t, raw in zip(_named(c.get("temperaturas")), c.get("temperaturas") or []):
         st = states.get(t["entidad"])
         if st:
             name = t["nombre"] or st["attributes"].get("friendly_name")
-            temps.append({"entidad": t["entidad"], "nombre": name, "temp": _num(st.get("state")), **_extras(t, name, states)})
+            linked = (raw.get("valvula") if isinstance(raw, dict) else None) or by_key.get(room_key(name))
+            temps.append({"entidad": t["entidad"], "nombre": name, "temp": _num(st.get("state")), **_extras(t, name, states),
+                          "valvula": linked})
     if temps:
         out["temperaturas"] = temps
     music = c.get("musica") or {}
@@ -300,6 +331,18 @@ def command(action: str, body: dict, states: dict[str, dict | None]) -> tuple[st
             raise ValueError("Ese modo no está permitido")
         return "climate", "set_preset_mode", {"entity_id": entity, "preset_mode": preset}
 
+    if action == "pausa":
+        if entity not in heating_entities():
+            raise ValueError("Solo la calefacción tiene pausa")
+        info = _pause_info(st, _heat_modes())
+        if not info["pausable"]:
+            raise ValueError("Esa habitación no se puede pausar")
+        if body.get("pausar") is not True:
+            return "climate", "set_hvac_mode", {"entity_id": entity, "hvac_mode": "auto"}
+        if "off" in (a.get("hvac_modes") or []) and "off" in _heat_modes():
+            return "climate", "set_hvac_mode", {"entity_id": entity, "hvac_mode": "off"}
+        return "climate", "set_temperature", {"entity_id": entity, "temperature": _num(a.get("min_temp"))}
+
     if action == "modo":
         mode = body.get("modo")
         allowed = set(_heat_modes() if entity in heating_entities()
@@ -325,7 +368,9 @@ def _points(rows: list[dict], is_climate: bool) -> list[tuple[datetime, float | 
     out = []
     for r in rows:
         try:
-            when = _utc(r.get("last_changed") or r.get("last_updated"))
+            # last_updated: cuándo cambió algo, también un atributo (la temperatura de una válvula lo es; su estado,
+            # «auto», casi nunca cambia y last_changed se queda quieto). Con minimal_response solo viene last_changed.
+            when = _utc(r.get("last_updated") or r.get("last_changed"))
         except (TypeError, ValueError, AttributeError):
             continue
         st = r.get("state")
@@ -373,6 +418,7 @@ def history_summary(rows: list[dict], now: datetime, zone: ZoneInfo, is_climate:
     """De los estados de ayer y hoy de una estancia, lo que pinta la vista Casa:
     - serie: hoy de 10 en 10 min desde las 00:00 hasta ahora, [temperatura, consigna, calefacción 0-1];
     - minutos_dia (1440, o 1380/1500 el día del cambio de hora) y ahora (minutos desde las 00:00);
+    - ayer: la temperatura de todo ayer, de 10 en 10 min (la línea tenue de la gráfica), y minutos_ayer;
     - vs_ayer: diferencia con ayer a esta misma hora y de media entre las 00:00 y esta hora;
     - rango: mínimo, máximo y cuartiles de las últimas 24 h (la barra de «Temperaturas»)."""
     points = _points(rows, is_climate)
@@ -397,6 +443,7 @@ def history_summary(rows: list[dict], now: datetime, zone: ZoneInfo, is_climate:
         return out
 
     serie = samples(today, now_utc)
+    ayer_dia = [None if s[0] is None else round(s[0], 2) for s in samples(yesterday, today)]
     same_time_yesterday = datetime.combine(local.date() - timedelta(days=1), local.time(), zone).astimezone(timezone.utc)
     ayer = [s[0] for s in samples(yesterday, same_time_yesterday) if s[0] is not None]
     hoy = [s[0] for s in serie if s[0] is not None]
@@ -412,4 +459,5 @@ def history_summary(rows: list[dict], now: datetime, zone: ZoneInfo, is_climate:
         rango = {"min": last24[0], "max": last24[-1], "p25": q(0.25), "p75": q(0.75), "media": round(fmean(last24), 1)}
     return {"serie": [[None if v is None else round(v, 2) for v in s[:2]] + [s[2]] for s in serie],
             "paso": STEP_MIN, "minutos_dia": round((tomorrow - today).total_seconds() / 60),
-            "ahora": round((now_utc - today).total_seconds() / 60), "vs_ayer": vs, "rango": rango}
+            "ahora": round((now_utc - today).total_seconds() / 60), "vs_ayer": vs, "rango": rango,
+            "ayer": ayer_dia, "minutos_ayer": round((today - yesterday).total_seconds() / 60)}

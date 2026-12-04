@@ -68,16 +68,18 @@ La columna de calefacción enseña una tarjeta por habitación (termostato y vá
 | --- | --- |
 | Temperatura y consigna de ahora | atributos `current_temperature` y `temperature` del climate |
 | Humedad (opcional) | `humedad: sensor.x` en la válvula, o `humedad_termostato` para el termostato |
-| Gráfica de hoy | historial de HA (`/api/history/period`, con atributos), de 10 en 10 minutos; la consigna, discontinua |
+| Gráfica de hoy | historial de HA (`/api/history/period`, con atributos, por `last_updated`), de 10 en 10 minutos; la consigna, discontinua, y ayer entero en una línea tenue |
 | Franja bajo la gráfica | cuándo ha calentado (`hvac_action: heating`), más intensa cuanto más abre la válvula (`heating_power_request`) |
 | «Vs. ayer» | diferencia con ayer a esta misma hora, y de la media de las 00:00 a ahora frente a la de ayer en ese tramo |
-| Pausa / Reanudar | `climate.set_hvac_mode` off / auto en esa habitación (`calefaccion → modos`, por defecto `[auto, off]`) |
+| Pausa / Reanudar | Termostato: `climate.set_hvac_mode` off. Válvulas de Netatmo (en HA no tienen off): consigna al mínimo (7 °C, manual). Reanudar: modo auto, el programa |
 | Boost | `climate.set_preset_mode` boost en esa habitación; tocarlo otra vez vuelve al programa (auto). Solo si `boost` está en `presets` |
 
 Arriba quedan los modos de toda la casa (Programa, Fuera, Antihielo). La tarjeta «Temperaturas» pone todas las
 estancias en la misma escala: barra clara del mínimo al máximo de las últimas 24 h, parte oscura donde ha estado la
 mitad del tiempo (cuartiles) y el punto, ahora (azul por debajo de 18 °C, terracota por encima). Tocar una estancia
-con válvula lleva a su tarjeta. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
+enseña su mínima, media y máxima, y en las que tienen válvula, «Ver ›» lleva a su tarjeta. Un sensor de una estancia
+que ya tiene válvula no se repite: se reconoce por el nombre («Habitación entrada» = «H. Entrada» = «Entrada») o se
+indica con `valvula: climate.x` en el sensor de `temperaturas`. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
 estancia sale de su nombre; se cambia con `icono:`.
 
 ## Consumo de la casa
