@@ -10,3 +10,5 @@ def tv_key_path(tmp_path, monkeypatch):
     from app import podcasts
     monkeypatch.setattr(podcasts, "DATA_PATH", tmp_path / "overcast.json")
     monkeypatch.setattr(podcasts, "PINS_PATH", tmp_path / "podcasts-fijados.json")
+    from app import reminders
+    monkeypatch.setattr(reminders, "MARKS_PATH", tmp_path / "compra-marcados.json")

@@ -71,3 +71,44 @@ def test_backup_ping_needs_token(client):
     assert client.post("/api/copias/ok").status_code == 401
     assert client.post("/api/copias/ok", headers={"X-Panel-Token": "abc"}).json() == {"ok": True}
     assert client.get("/api/salud").json()["copias"]["vigilada"] is True
+
+
+def test_marks_wait_for_the_shortcut_and_clear_when_the_list_arrives_without_them(tmp_path):
+    path = tmp_path / "m.json"
+    m = reminders.Marks(path)
+    assert m.toggle("Leche") is True
+    assert m.toggle("Pan") is True
+    assert m.toggle("pan") is False  # desmarcado antes de que lo recoja el Atajo
+    assert reminders.Marks(path).is_marked("LECHE")  # sobrevive a un reinicio
+    assert m.collect() == ["Leche"]
+    assert m.toggle("Leche") is True  # ya recogido: no se desmarca
+    assert m.collect() == []
+    m.toggle("Huevos")  # marcado después de recoger: espera a la siguiente vuelta
+    m.list_arrived(["Huevos", "Agua"])  # la leche llegó completada
+    assert m.status()["pendientes"] == ["Huevos"] and m.status()["entregados"] == []
+
+
+def test_mark_the_shortcut_did_not_complete_goes_back_to_pending(tmp_path):
+    m = reminders.Marks(tmp_path / "m.json")
+    m.toggle("Leche")
+    m.collect()
+    m.list_arrived(["Leche"])
+    assert m.status()["pendientes"] == ["Leche"]
+    assert m.status()["sin_completar"] == {"Leche": 1}
+    assert m.collect() == ["Leche"]
+
+
+def test_marking_from_the_tablet_and_syncing(client):
+    tok = {"X-Panel-Token": "abc"}
+    client.post("/api/recordatorios", headers=tok, json={"lista": "Compra", "items": ["Leche", "Pan"]})
+    assert client.post("/api/recordatorios/marcar", json={"titulo": "Yogur"}).status_code == 404
+    r = client.post("/api/recordatorios/marcar", json={"titulo": "Leche"}).json()
+    [compra] = r["recordatorios"]["data"]
+    assert [(i["titulo"], i["marcado"]) for i in compra["items"]] == [("Leche", True), ("Pan", False)]
+    assert client.get("/api/salud").json()["compra_marcados"]["pendientes"] == ["Leche"]
+    got = client.post("/api/recordatorios/recoger", headers=tok).json()
+    assert got["completar"] == ["Leche"] and got["texto_completar"] == "Leche"
+    client.post("/api/recordatorios", headers=tok, json={"lista": "Compra", "items": ["Pan"]})
+    [compra] = client.get("/api/hogar").json()["recordatorios"]["data"]
+    assert compra["items"] == [{"titulo": "Pan", "notas": None, "vence": None}]
+    assert client.post("/api/recordatorios/recoger", headers=tok).json()["completar"] == []
