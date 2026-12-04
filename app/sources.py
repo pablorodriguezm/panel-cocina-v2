@@ -51,6 +51,11 @@ class HomeAssistant:
                     raise
         return out
 
+    async def all_states(self) -> list[dict]:
+        r = await self.client.get(f"{self._base}/api/states", headers=self._headers(), timeout=TIMEOUT)
+        r.raise_for_status()
+        return r.json()
+
     async def call(self, domain: str, service: str, data: dict) -> None:
         r = await self.client.post(f"{self._base}/api/services/{domain}/{service}", headers=self._headers(),
                                    timeout=TIMEOUT, json=data)
@@ -156,6 +161,13 @@ async def car(ha: HomeAssistant) -> dict | None:
 
 async def house(ha: HomeAssistant) -> dict | None:
     from . import house as house_mod
+    if house_mod.wants_discovery():
+        # «valvulas: auto»: una sola lectura de todos los estados sirve para descubrir las válvulas y pintar la casa
+        everything = await ha.all_states()
+        house_mod.discover(everything)
+        by_id = {st["entity_id"]: st for st in everything}
+        ids = house_mod.entities()
+        return house_mod.build({e: by_id.get(e) for e in ids}) if ids else None
     ids = house_mod.entities()
     if not ids:
         return None
@@ -166,6 +178,8 @@ async def house_history(ha: HomeAssistant) -> dict | None:
     """Historial de ayer y hoy de cada estancia de la casa (gráficas, «vs. ayer» y rangos de 24 h)."""
     import asyncio
     from . import house as house_mod
+    if house_mod.wants_discovery() and not house_mod.valves():
+        house_mod.discover(await ha.all_states())
     rooms = house_mod.rooms()
     if not rooms:
         return None

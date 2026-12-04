@@ -73,7 +73,47 @@ def rooms() -> list[dict]:
     """Las estancias en el orden de la vista: termostato, válvulas y sensores de temperatura."""
     heat = cfg().get("calefaccion") or {}
     t = _thermostat()
-    return ([t] if t else []) + _named(heat.get("valvulas")) + _named(cfg().get("temperaturas"))
+    return ([t] if t else []) + valves() + _named(cfg().get("temperaturas"))
+
+
+# Válvulas que Home Assistant tiene de Netatmo, para «valvulas: auto» (las pone sources.house en cada lectura)
+_discovered: list[dict] = []
+
+
+def wants_discovery() -> bool:
+    v = (cfg().get("calefaccion") or {}).get("valvulas")
+    return v == "auto" or (isinstance(v, list) and "auto" in v)
+
+
+def is_netatmo_room(st: dict) -> bool:
+    """Un climate.* de habitación de Netatmo: sus presets propios (programa y antihielo)."""
+    presets = (st.get("attributes") or {}).get("preset_modes") or []
+    return st.get("entity_id", "").startswith("climate.") and "schedule" in presets and "frost_guard" in presets
+
+
+def discover(all_states: list[dict]) -> None:
+    """Con «valvulas: auto», las habitaciones de Netatmo que hay en HA, con el nombre que tienen allí.
+    Fuera quedan el termostato, los aires y las válvulas que ya estén escritas a mano."""
+    global _discovered
+    c = cfg()
+    taken = {(c.get("calefaccion") or {}).get("termostato")}
+    taken |= {a["entidad"] for a in _named((c.get("aire") or {}).get("equipos"))}
+    found = [st for st in all_states if is_netatmo_room(st) and st["entity_id"] not in taken]
+    found.sort(key=lambda st: str((st.get("attributes") or {}).get("friendly_name") or st["entity_id"]).lower())
+    _discovered = [{"entidad": st["entity_id"], "nombre": None, "corriente": None, "icono": None, "humedad": None}
+                   for st in found]
+
+
+def valves() -> list[dict]:
+    """Las válvulas de config.yaml. «auto» (solo o como un elemento más de la lista) añade las que haya descubierto
+    `discover`; las escritas a mano van primero y mandan (nombre, icono, humedad)."""
+    v = (cfg().get("calefaccion") or {}).get("valvulas")
+    items = [v] if v == "auto" else list(v or [])
+    manual = _named([x for x in items if x != "auto"])
+    if "auto" not in items:
+        return manual
+    known = {x["entidad"] for x in manual}
+    return manual + [x for x in _discovered if x["entidad"] not in known]
 
 
 def heating_entities() -> set[str]:
@@ -96,7 +136,7 @@ def entities() -> list[str]:
     ids = []
     if heat.get("termostato"):
         ids.append(heat["termostato"])
-    ids += [v["entidad"] for v in _named(heat.get("valvulas"))]
+    ids += [v["entidad"] for v in valves()]
     ids += [a["entidad"] for a in _named((c.get("aire") or {}).get("equipos"))]
     ids += list(power_switches().values())
     ids += [t["entidad"] for t in _named(c.get("temperaturas"))]
@@ -160,7 +200,7 @@ def build(states: dict[str, dict | None]) -> dict:
         out["calefaccion"] = {
             "nombre": heat.get("nombre", "Calefacción"),
             "termostato": room(t),
-            "valvulas": [v for v in (room(x) for x in _named(heat.get("valvulas"))) if v],
+            "valvulas": [v for v in (room(x) for x in valves()) if v],
         }
     aire = c.get("aire") or {}
     if aire.get("equipos"):

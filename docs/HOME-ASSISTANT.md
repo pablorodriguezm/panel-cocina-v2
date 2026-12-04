@@ -53,6 +53,15 @@ Integración **Netatmo**: el termostato (la caldera) y cada válvula salen como 
 `casa → calefaccion` de config.yaml (`termostato` y `valvulas`); las estancias sin válvula, con un sensor de
 temperatura en `casa → temperaturas`.
 
+Con `valvulas: auto` no hay que escribir las válvulas: el panel lee todos los estados de HA y coge cada `climate.*`
+con los presets propios de Netatmo (`schedule` y `frost_guard`), con el nombre que tiene en HA, menos el termostato y
+los aires. Una habitación nueva en Netatmo aparece sola. Para ajustar alguna, se escribe en la lista junto a `auto`
+(las escritas van primero y mandan):
+
+```yaml
+valvulas: [auto, {entidad: climate.ninos, icono: 🦄, humedad: sensor.ninos_humedad}]
+```
+
 La columna de calefacción enseña una tarjeta por habitación (termostato y válvulas):
 
 | Parte | De dónde sale |

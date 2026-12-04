@@ -34,7 +34,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Casa** (app/house.py): calefacción Netatmo (termostato de la caldera y válvulas: una tarjeta por habitación con la
   gráfica de hoy, consigna, «vs. ayer», Pausa y Boost), aire Daikin, temperaturas de las estancias (rango de 24 h en
   una escala común) y la música del Echo Dot de la cocina (`docs/HOME-ASSISTANT.md`). Es lo único que da órdenes a Home Assistant (además de los
-  anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml, con consigna acotada, modos y presets permitidos (Pausa = modo off de la válvula),
+  anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml (y a las válvulas Netatmo que descubre `valvulas: auto`), con consigna acotada, modos y presets permitidos (Pausa = modo off de la válvula),
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
 - **Usuarios:** pantalla de bloqueo con avatar de Pablo y de Rim, **sin PIN**. Lo común igual para los dos;

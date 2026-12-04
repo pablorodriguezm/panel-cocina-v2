@@ -85,9 +85,10 @@ casa:
       boost: Boost
       frost_guard: Antihielo
     # modos: [auto, off]                     # los de cada habitación: off = «Pausa», auto = volver al programa
-    valvulas:                                # válvulas termostáticas (opcional); icono y humedad, opcionales
-      - {entidad: climate.dormitorio, nombre: Dormitorio}
-      # - {entidad: climate.ninos, nombre: Niños, icono: 🦄, humedad: sensor.ninos_humedad}
+    # Válvulas termostáticas (opcional). «auto»: todas las habitaciones de Netatmo que tenga HA, con su nombre de
+    # allí (sin el termostato). Para ajustar alguna (nombre, icono, humedad), escríbela en la lista junto a «auto»:
+    #   valvulas: [auto, {entidad: climate.ninos, icono: 🦄, humedad: sensor.ninos_humedad}]
+    valvulas: auto
   aire:
     modos: [off, heat, cool, heat_cool]      # los que se pueden elegir desde la tablet
     equipos:

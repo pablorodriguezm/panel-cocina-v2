@@ -237,6 +237,8 @@ async def house_command(action: str, request: Request):
         if DEMO:
             demo.house_command(action, body)
         else:
+            if house.wants_discovery() and not house.valves():  # recién arrancado: aún no se han descubierto
+                house.discover(await state["ha"].all_states())
             states = await state["ha"].states([entity]) if entity in house.climate_entities() else {}
             domain, service, data = house.command(action, body, states)
             await state["ha"].call(domain, service, data)

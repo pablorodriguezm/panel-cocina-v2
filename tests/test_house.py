@@ -31,6 +31,7 @@ def cfg(tmp_path, monkeypatch):
     p = tmp_path / "config.yaml"
     p.write_text(CFG, encoding="utf-8")
     monkeypatch.setattr(config, "CONFIG_PATH", p)
+    monkeypatch.setattr(house, "_discovered", [])
     config.load.cache_clear()
     yield
     config.load.cache_clear()
@@ -177,3 +178,52 @@ def test_history_summary_off_has_no_setpoint_and_dst_day_is_longer():
     assert house.history_summary([], now, ZONE, False) is None
     sensor = house.history_summary([{"state": "13.7", "last_changed": "2026-10-24T00:00:00+00:00"}], now, ZONE, False)
     assert sensor["serie"][0] == [13.7, None, 0.0] and sensor["vs_ayer"]["hora"] == 0.0
+
+
+def _netatmo(entity, name, presets=("away", "boost", "frost_guard", "schedule")):
+    return {"entity_id": entity, "state": "auto", "attributes": {"friendly_name": name, "preset_modes": list(presets),
+                                                                 "hvac_modes": ["auto", "heat", "off"]}}
+
+
+def test_valves_auto_discovers_netatmo_rooms(tmp_path, monkeypatch):
+    _set(tmp_path, monkeypatch, CFG.replace("valvulas: [{entidad: climate.dormitorio, nombre: Dormitorio}]",
+                                            "valvulas: [auto, {entidad: climate.ninos, icono: 🦄}]"))
+    assert house.wants_discovery()
+    house.discover([_netatmo("climate.salon", "Salón"), _netatmo("climate.despacho", "Despacho"),
+                    _netatmo("climate.ninos", "Niños"), _netatmo("climate.dormitorio", "Dormitorio"),
+                    _netatmo("climate.aire", "Aire"),                                     # el aire de config: fuera
+                    {"entity_id": "climate.daikin", "state": "off", "attributes": {"preset_modes": ["eco"]}},
+                    {"entity_id": "sensor.x", "state": "1", "attributes": {}}])
+    # las de la lista primero; luego las descubiertas por orden de nombre, sin el termostato
+    assert [v["entidad"] for v in house.valves()] == ["climate.ninos", "climate.despacho", "climate.dormitorio"]
+    assert "climate.despacho" in house.climate_entities()   # se le pueden dar órdenes
+    st = {e: _netatmo(e, n) for e, n in [("climate.salon", "Salón"), ("climate.ninos", "Niños"),
+                                         ("climate.despacho", "Despacho"), ("climate.dormitorio", "Dormitorio")]}
+    v = house.build(st)["calefaccion"]["valvulas"]
+    assert [(x["nombre"], x["icono"]) for x in v] == [("Niños", "🦄"), ("Despacho", "💡"), ("Dormitorio", "🛏️")]
+    _set(tmp_path, monkeypatch, CFG.replace("valvulas: [{entidad: climate.dormitorio, nombre: Dormitorio}]", "valvulas: auto"))
+    assert [v["entidad"] for v in house.valves()] == ["climate.despacho", "climate.dormitorio", "climate.ninos"]
+    _set(tmp_path, monkeypatch, CFG)
+    assert not house.wants_discovery() and [v["entidad"] for v in house.valves()] == ["climate.dormitorio"]
+
+
+def test_sources_house_reads_all_states_once_with_auto(tmp_path, monkeypatch):
+    import asyncio
+    from app import sources
+    _set(tmp_path, monkeypatch, CFG.replace("valvulas: [{entidad: climate.dormitorio, nombre: Dormitorio}]", "valvulas: auto"))
+
+    class FakeHA:
+        calls = 0
+
+        async def all_states(self):
+            FakeHA.calls += 1
+            return [_netatmo("climate.salon", "Salón"), _netatmo("climate.despacho", "Despacho"),
+                    {"entity_id": "sensor.cocina", "state": "21.5", "attributes": {}}]
+
+        async def states(self, ids):  # con «auto» no se pide entidad por entidad
+            raise AssertionError("no debería llamarse")
+
+    out = asyncio.run(sources.house(FakeHA()))
+    assert FakeHA.calls == 1
+    assert [v["nombre"] for v in out["calefaccion"]["valvulas"]] == ["Despacho"]
+    assert out["calefaccion"]["termostato"]["nombre"] == "Salón" and out["temperaturas"][0]["temp"] == 21.5
