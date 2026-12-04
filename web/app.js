@@ -1461,12 +1461,12 @@ function nudge(c, delta) {
   renderHouse();
 }
 
-function setpoint(c, big = false) {
+function setpoint(c, big = false, pill = false) {
   const value = state.pending[c.entidad]?.value ?? c.consigna;
   const off = c.modo === "off";
-  return `<div class="sp${big ? " big" : ""}${off ? " off" : ""}">
+  return `<div class="sp${big ? " big" : ""}${pill ? " pill" : ""}${off ? " off" : ""}">
     <button class="rb" data-nudge="${esc(c.entidad)}" data-d="-1" aria-label="Bajar consigna" ${off ? "disabled" : ""}>−</button>
-    <span class="v">${off ? "–" : deg(value) + "°"}</span>
+    <span class="v">${off ? "–" : deg(value) + (pill ? " °C" : "°")}</span>
     <button class="rb" data-nudge="${esc(c.entidad)}" data-d="1" aria-label="Subir consigna" ${off ? "disabled" : ""}>+</button>
   </div>`;
 }
@@ -1479,22 +1479,111 @@ function chipsFor(c, kind) {
 }
 
 const heatingNow = (c) => c.accion === "heating";
+const roomHist = (id) => state.houseHist?.data?.habitaciones?.[id];
+const domId = (id) => "room-" + String(id).replace(/[^a-z0-9_]/gi, "_");
+const COLD = 18;  // por debajo, la estancia sale en azul; por encima, en terracota
+
+// Gráfica del día de una estancia: temperatura (línea), consigna (discontinua) y debajo cuándo ha calentado
+function dayChart(id, hist) {
+  const W = 380, H = 116, L = 30, R = 8, T = 10, B = 74, S0 = 82, S1 = 90;
+  const pts = hist.serie, step = hist.paso, day = hist.minutos_dia;
+  const x = (m) => L + Math.min(1, m / day) * (W - L - R);
+  const temps = pts.flatMap((p) => [p[0], p[1]]).filter((v) => v != null);
+  // Escala de 18° a 26° como mínimo, en números pares
+  const lo = Math.min(18, 2 * Math.floor(Math.min(...temps) / 2)), hi = Math.max(26, 2 * Math.ceil(Math.max(...temps) / 2));
+  const y = (v) => B - (v - lo) / (hi - lo) * (B - T);
+  let line = "", area = "", sp = "", run = [];
+  const flush = () => {
+    if (run.length > 1) area += `M${run[0][0]},${B} ${run.map((q) => `L${q[0]},${q[1]}`).join(" ")} L${run.at(-1)[0]},${B}Z `;
+    run = [];
+  };
+  pts.forEach((p, i) => {
+    const xi = x(Math.min(i * step, hist.ahora));
+    if (p[0] == null) { flush(); return; }
+    const yi = y(p[0]).toFixed(1);
+    line += `${run.length ? "L" : "M"}${xi.toFixed(1)},${yi} `;
+    run.push([xi.toFixed(1), yi]);
+  });
+  flush();
+  // Consigna: escalones, cortada donde no hay (habitación apagada)
+  let prev = null;
+  pts.forEach((p, i) => {
+    const x0 = x(i * step).toFixed(1), x1 = x(Math.min((i + 1) * step, hist.ahora)).toFixed(1);
+    if (p[1] == null || i * step >= hist.ahora) { prev = null; return; }
+    const yi = y(p[1]).toFixed(1);
+    sp += prev == null ? `M${x0},${yi} H${x1} ` : prev !== p[1] ? `V${yi} H${x1} ` : `H${x1} `;
+    prev = p[1];
+  });
+  const heat = pts.map((p, i) => p[2] > 0 ? `<rect x="${x(i * step).toFixed(1)}" y="${S0}" width="${(x(step) - x(0) + 0.3).toFixed(1)}" height="${S1 - S0}" style="opacity:${(0.35 + 0.65 * p[2]).toFixed(2)}"/>` : "").join("");
+  const nowX = x(hist.ahora).toFixed(1);
+  const last = [...pts].reverse().find((p) => p[0] != null);
+  const pid = domId(id) + "-f";
+  return `<svg class="tchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura de hoy">
+    <defs>
+      <linearGradient id="${pid}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient>
+      <pattern id="${pid}h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hatch"/></pattern>
+    </defs>
+    <line class="grid" x1="${L}" x2="${W - R}" y1="${y(hi)}" y2="${y(hi)}"/><line class="grid" x1="${L}" x2="${W - R}" y1="${y(lo)}" y2="${y(lo)}"/>
+    <text class="ax" x="${L - 5}" y="${y(hi) + 4}" text-anchor="end">${hi}°</text><text class="ax" x="${L - 5}" y="${y(lo) + 4}" text-anchor="end">${lo}°</text>
+    <path d="${area}" fill="url(#${pid}g)"/>
+    <rect class="strip" x="${L}" y="${S0}" width="${W - L - R}" height="${S1 - S0}"/>
+    <g class="heat">${heat}</g>
+    <rect x="${nowX}" y="${S0}" width="${(W - R - nowX).toFixed(1)}" height="${S1 - S0}" fill="url(#${pid}h)"/>
+    ${sp ? `<path class="spl" d="${sp}"/>` : ""}
+    <path class="line" d="${line}"/>
+    <line class="nowl" x1="${nowX}" x2="${nowX}" y1="${T - 6}" y2="${S1 + 2}"/>
+    ${last ? `<circle class="dot" cx="${nowX}" cy="${y(last[0]).toFixed(1)}" r="4.5"/>` : ""}
+    ${[0, 6, 12, 18].map((h) => `<text class="ax" x="${x(h * 60)}" y="${H - 4}">${String(h).padStart(2, "0")}:00</text>`).join("")}
+  </svg>`;
+}
+
+function vsYesterday(vs) {
+  if (!vs) return "";
+  const row = (d, label) => {
+    if (d == null) return "";
+    const [arrow, cls] = d > 0 ? ["↑", "up"] : d < 0 ? ["↓", "down"] : ["→", "eq"];
+    return `<span><i class="${cls}">${arrow}</i> <b>${d === 0 ? "0" : deg(Math.abs(d))}°</b> ${label}</span>`;
+  };
+  return `<div class="hr-vs"><small>Vs. ayer</small>${row(vs.hora, "a esta hora")}${row(vs.media, "de media")}</div>`;
+}
+
+const DROP = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+
+function heatRoom(c) {
+  const hist = roomHist(c.entidad);
+  const paused = c.modo === "off", boost = c.preset === "boost";
+  const canPause = c.modos.some((m) => m.id === "off") && c.modos.some((m) => m.id === "auto");
+  const canBoost = c.presets.some((p) => p.id === "boost");
+  const tag = !c.disponible ? "No disponible" : paused ? "En pausa" : boost ? "Boost" : c.preset && c.preset !== "schedule" ? (c.presets.find((p) => p.id === c.preset)?.nombre || c.preset) : "";
+  const dis = state.busy || !c.disponible ? "disabled" : "";
+  return `<section class="hroom" id="${domId(c.entidad)}">
+    <div class="hr-top"><span class="hr-ic">${c.icono || "🌡️"}</span><b>${esc(c.nombre)}</b>
+      ${heatingNow(c) ? `<span class="flame" title="Calentando">🔥</span>` : ""}${tag ? `<span class="pill" style="--tint:${paused ? "var(--frio)" : "var(--calor)"}">${esc(tag)}</span>` : ""}</div>
+    <div class="hr-now"><span class="hr-t">${deg(c.actual)}°</span>${c.humedad != null ? `<span class="hr-h">${DROP} ${Math.round(c.humedad)} %</span>` : ""}
+      ${vsYesterday(hist?.vs_ayer)}</div>
+    ${hist ? dayChart(c.entidad, hist) : `<p class="note">${state.houseHist ? "Sin historial en Home Assistant." : "Cargando el historial…"}</p>`}
+    ${c.disponible ? `<div class="hr-ctl">${setpoint(c, false, true)}
+      ${canPause || canBoost ? `<div class="pb">
+        ${canPause ? `<button class="${paused ? "on" : ""}" data-pause="${esc(c.entidad)}" ${dis}><i class="ic-p">${paused ? "▶" : "❚❚"}</i> ${paused ? "Reanudar" : "Pausa"}</button>` : ""}
+        ${canBoost ? `<button class="${boost ? "on" : ""}" data-boost="${esc(c.entidad)}" ${dis || (paused ? "disabled" : "")}><i class="ic-b">⚡</i> Boost</button>` : ""}
+      </div>` : ""}</div>` : ""}
+  </section>`;
+}
 
 function renderHeating(h) {
   if (!h?.termostato) { $("heating").innerHTML = head("🔥", "Calefacción", "#D9483B") + `<p class="empty">Añade el termostato en config.yaml (casa → calefaccion).</p>`; return; }
   const t = h.termostato;
-  const status = !t.disponible ? "No disponible" : heatingNow(t) ? "🔥 Calentando" : t.modo === "off" ? "Apagada" : "En espera";
-  const valves = (h.valvulas || []).map((v) => `<div class="room">
-      <div class="who">${esc(v.nombre)}<small>${heatingNow(v) ? "🔥 calentando" : "en espera"}</small></div>
-      <span class="now">${deg(v.actual)}°</span>${setpoint(v)}</div>`).join("");
-  $("heating").innerHTML = head("🔥", `${h.nombre} · ${t.nombre}`, "#D9483B", `<span class="pill" style="--tint:${heatingNow(t) ? "#D9483B" : "var(--ink-soft)"}">${status}</span>`) + `
-    <div class="thermo">
-      <div><small>Ahora</small><b class="huge">${deg(t.actual)}°</b></div>
-      <div class="target"><small>Consigna</small>${setpoint(t, true)}</div>
-    </div>
-    ${t.presets.length ? chipsFor(t, "preset") : ""}
-    ${valves ? `<div class="sub-h">Habitaciones</div><div class="scroll">${valves}</div>` : ""}
-    ${state.houseError ? `<p class="err">${esc(state.houseError)}</p>` : ""}`;
+  const rooms = [t, ...(h.valvulas || [])];
+  const n = rooms.filter(heatingNow).length;
+  const status = !t.disponible ? "No disponible" : n ? `🔥 Calentando${rooms.length > 1 ? ` · ${n}` : ""}` : t.modo === "off" ? "Apagada" : "En espera";
+  // El modo de toda la casa (programa, fuera, antihielo); el Boost va en cada habitación
+  const home = { ...t, presets: t.presets.filter((p) => p.id !== "boost") };
+  const scroll = $("heating").querySelector(".hrooms")?.scrollTop || 0;
+  $("heating").innerHTML = head("🔥", h.nombre, "#D9483B", `<span class="pill" style="--tint:${n ? "#D9483B" : "var(--ink-soft)"}">${status}</span>`) + `
+    ${home.presets.length > 1 ? chipsFor(home, "preset") : ""}
+    ${state.houseError ? `<p class="err">${esc(state.houseError)}</p>` : ""}
+    <div class="scroll hrooms">${rooms.map(heatRoom).join("")}</div>`;
+  $("heating").querySelector(".hrooms").scrollTop = scroll;
 }
 
 function renderAircon(list) {
@@ -1516,10 +1605,35 @@ function renderAircon(list) {
   }).join("");
 }
 
-function renderRooms(list) {
-  $("rooms").innerHTML = head("🌡️", "Temperatura en casa", "#F5A623") + (list?.length
-    ? `<div class="temps">${list.map((t) => `<div class="tcell"><small>${esc(t.nombre)}</small><b>${deg(t.temp)}°</b></div>`).join("")}</div>`
-    : `<p class="empty">Añade sensores en config.yaml (casa → temperaturas).</p>`);
+// Todas las estancias en una escala común: la barra clara va del mínimo al máximo de las últimas 24 h, la oscura
+// es donde ha estado la mitad del tiempo y el punto, la temperatura de ahora
+function renderRooms(h) {
+  const list = [h.calefaccion?.termostato, ...(h.calefaccion?.valvulas || [])].filter(Boolean)
+    .map((c) => ({ id: c.entidad, nombre: c.nombre, icono: c.icono, temp: c.actual, valve: true }))
+    .concat((h.temperaturas || []).map((t) => ({ id: t.entidad, nombre: t.nombre, icono: t.icono, temp: t.temp })));
+  if (!list.length) {
+    $("rooms").innerHTML = head("🌡️", "Temperaturas", "#F5A623") + `<p class="empty">Añade sensores en config.yaml (casa → temperaturas).</p>`;
+    return;
+  }
+  const vals = list.flatMap((r) => { const g = roomHist(r.id)?.rango; return [r.temp, g?.min, g?.max]; }).filter((v) => v != null);
+  const lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1;
+  const pc = (v) => `${((v - lo) / (hi - lo) * 100).toFixed(1)}%`;
+  const span = (a, b) => `left:${pc(a)};width:calc(${pc(b)} - ${pc(a)})`;
+  $("rooms").innerHTML = head("🌡️", "Temperaturas", "#F5A623") + `
+    <div class="tr-scale"><span>${lo}°</span><span>${hi}°</span></div>
+    <div class="scroll">${list.map((r) => {
+      const g = roomHist(r.id)?.rango;
+      const tone = (r.temp ?? g?.media ?? 20) < COLD ? "var(--frio)" : "var(--calor)";
+      return `<div class="trow${r.valve ? " go" : ""}" ${r.valve ? `data-room="${esc(domId(r.id))}"` : ""} style="--tone:${tone}">
+        <span class="tr-ic">${r.icono || "🌡️"}</span>
+        <div class="tr-who"><b>${esc(r.nombre)}</b><small>${r.temp == null ? "–" : `${deg(r.temp)} °C`}</small></div>
+        <div class="tr-bar">
+          ${g ? `<i class="b1" style="${span(g.min, g.max)}"></i><i class="b2" style="${span(g.p25, g.p75)}"></i>` : ""}
+          ${r.temp != null ? `<i class="dot" style="left:${pc(r.temp)}"></i>` : ""}
+        </div>
+      </div>`;
+    }).join("")}</div>
+    <p class="note tr-note">Barra: mínima y máxima de las últimas 24 h; la parte oscura, donde ha estado la mitad del tiempo.</p>`;
 }
 
 function renderMusic(m) {
@@ -1558,7 +1672,7 @@ function renderHouse() {
   }
   renderHeating(h.calefaccion);
   renderAircon(h.aire);
-  renderRooms(h.temperaturas);
+  renderRooms(h);
   renderMusic(h.musica);
   const all = [h.calefaccion?.termostato, ...(h.calefaccion?.valvulas || []), ...(h.aire || [])].filter(Boolean);
   const find = (id) => all.find((c) => c.entidad === id);
@@ -1566,6 +1680,21 @@ function renderHouse() {
   root.querySelectorAll("[data-nudge]").forEach((b) => b.addEventListener("click", () => nudge(find(b.dataset.nudge), +b.dataset.d * (find(b.dataset.nudge).paso || 0.5))));
   root.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => houseCommand("preset", { entidad: b.dataset.entity, preset: b.dataset.preset }, b.dataset.entity)));
   root.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => houseCommand("modo", { entidad: b.dataset.entity, modo: b.dataset.modo }, b.dataset.entity)));
+  // Pausa: la habitación apagada (modo off) hasta reanudar (vuelve al programa, modo auto)
+  root.querySelectorAll("[data-pause]").forEach((b) => b.addEventListener("click", () => {
+    const c = find(b.dataset.pause);
+    houseCommand("modo", { entidad: c.entidad, modo: c.modo === "off" ? "auto" : "off" }, c.entidad);
+  }));
+  // Boost: la habitación a tope un rato (lo que dure en Netatmo); tocarlo otra vez vuelve al programa
+  root.querySelectorAll("[data-boost]").forEach((b) => b.addEventListener("click", () => {
+    const c = find(b.dataset.boost);
+    if (c.preset !== "boost") houseCommand("preset", { entidad: c.entidad, preset: "boost" }, c.entidad);
+    else if (c.modos.some((m) => m.id === "auto")) houseCommand("modo", { entidad: c.entidad, modo: "auto" }, c.entidad);
+    else houseCommand("preset", { entidad: c.entidad, preset: "schedule" }, c.entidad);
+  }));
+  root.querySelectorAll("[data-room]").forEach((r) => r.addEventListener("click", () => {
+    document.getElementById(r.dataset.room)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
   root.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("click", () => {
     const a = find(b.dataset.power), on = b.dataset.turn === "on";
     // Cortar la corriente con el aire en marcha no le sienta bien: se pregunta antes
@@ -1697,6 +1826,11 @@ async function loadHome() {
 async function loadHouse() {
   try { state.house = await getJSON("/api/casa"); }
   catch (e) { console.warn(e); }
+  // El historial (gráficas y rangos) cambia despacio: el servidor lo guarda 5 min
+  if (!state.houseHistAt || Date.now() - state.houseHistAt > 5 * 60_000) {
+    try { state.houseHist = await getJSON("/api/casa/historial"); state.houseHistAt = Date.now(); }
+    catch (e) { console.warn(e); }
+  }
   if (state.view === "casa" && !state.busy && !Object.keys(state.pending).length) renderHouse();
 }
 

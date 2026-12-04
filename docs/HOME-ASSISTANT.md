@@ -47,6 +47,39 @@ cambian según la integración y el nombre del coche: míralos en Ajustes → Di
 Integración **Waze Travel Time**, una por persona: origen casa, destino su trabajo. Cada una crea un sensor en minutos
 (p. ej. `sensor.trayecto_pablo`), que va en `usuarios[].trayecto`. El panel enseña los minutos y la ruta.
 
+## Calefacción y temperaturas (vista Casa)
+
+Integración **Netatmo**: el termostato (la caldera) y cada válvula salen como un `climate.*` por habitación. Van en
+`casa → calefaccion` de config.yaml (`termostato` y `valvulas`); las estancias sin válvula, con un sensor de
+temperatura en `casa → temperaturas`.
+
+Con `valvulas: auto` no hay que escribir las válvulas: el panel lee todos los estados de HA y coge cada `climate.*`
+con los presets propios de Netatmo (`schedule` y `frost_guard`), con el nombre que tiene en HA, menos el termostato y
+los aires. Una habitación nueva en Netatmo aparece sola. Para ajustar alguna, se escribe en la lista junto a `auto`
+(las escritas van primero y mandan):
+
+```yaml
+valvulas: [auto, {entidad: climate.ninos, icono: 🦄, humedad: sensor.ninos_humedad}]
+```
+
+La columna de calefacción enseña una tarjeta por habitación (termostato y válvulas):
+
+| Parte | De dónde sale |
+| --- | --- |
+| Temperatura y consigna de ahora | atributos `current_temperature` y `temperature` del climate |
+| Humedad (opcional) | `humedad: sensor.x` en la válvula, o `humedad_termostato` para el termostato |
+| Gráfica de hoy | historial de HA (`/api/history/period`, con atributos), de 10 en 10 minutos; la consigna, discontinua |
+| Franja bajo la gráfica | cuándo ha calentado (`hvac_action: heating`), más intensa cuanto más abre la válvula (`heating_power_request`) |
+| «Vs. ayer» | diferencia con ayer a esta misma hora, y de la media de las 00:00 a ahora frente a la de ayer en ese tramo |
+| Pausa / Reanudar | `climate.set_hvac_mode` off / auto en esa habitación (`calefaccion → modos`, por defecto `[auto, off]`) |
+| Boost | `climate.set_preset_mode` boost en esa habitación; tocarlo otra vez vuelve al programa (auto). Solo si `boost` está en `presets` |
+
+Arriba quedan los modos de toda la casa (Programa, Fuera, Antihielo). La tarjeta «Temperaturas» pone todas las
+estancias en la misma escala: barra clara del mínimo al máximo de las últimas 24 h, parte oscura donde ha estado la
+mitad del tiempo (cuartiles) y el punto, ahora (azul por debajo de 18 °C, terracota por encima). Tocar una estancia
+con válvula lleva a su tarjeta. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
+estancia sale de su nombre; se cambia con `icono:`.
+
 ## Consumo de la casa
 
 Pon los **mismos sensores que el panel de Energía** de HA (Ajustes → Paneles → Energía → «Consumo de la red

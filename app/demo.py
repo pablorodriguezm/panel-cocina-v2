@@ -3,7 +3,7 @@ igual que el entorno de demo del repositorio original. Las fechas son relativas 
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import config, energy
 
@@ -114,25 +114,25 @@ async def commute(user_id: str) -> dict | None:
 
 _HOUSE = {
     "calefaccion": {"nombre": "Calefacción", "termostato": None, "valvulas": []},
-    "temperaturas": [{"nombre": n, "temp": t} for n, t in
-                     [("Cocina", 22.8), ("Salón", 23.0), ("Terraza", 12.3), ("Matrimonio", 22.3), ("H. Rim", 22.3), ("Baño", 22.0)]],
+    "temperaturas": [{"entidad": e, "nombre": n, "temp": t, "icono": i, "humedad": None} for e, n, t, i in
+                     [("sensor.entrada", "Entrada", 13.7, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]],
     "musica": {"nombre": "Echo Dot Cocina", "estado": "paused", "titulo": "Purple Rain", "artista": "Prince", "album": None, "volumen": 0.34},
 }
 
 
-def _clim(entity, name, mode, action, cur, target, presets=(), preset=None, modes=("auto", "heat")):
-    from .house import MODE_NAMES, PRESET_NAMES
+def _clim(entity, name, mode, action, cur, target, presets=(), preset=None, modes=("auto", "off"), icon=None, hum=None):
+    from .house import MODE_NAMES, PRESET_NAMES, icon_for
     return {"entidad": entity, "nombre": name, "disponible": True, "modo": mode, "accion": action, "actual": cur,
             "consigna": target, "min": 7, "max": 30, "paso": 0.5, "preset": preset,
             "modos": [{"id": m, "nombre": MODE_NAMES[m]} for m in modes],
-            "presets": [{"id": p, "nombre": PRESET_NAMES[p]} for p in presets]}
+            "presets": [{"id": p, "nombre": PRESET_NAMES[p]} for p in presets], "icono": icon_for(name, icon), "humedad": hum}
 
 
 _PRESETS = ("schedule", "away", "boost", "frost_guard")
-_HOUSE["calefaccion"]["termostato"] = _clim("climate.sala_de_estar", "Salón", "auto", "heating", 21.4, 22.0, _PRESETS, "schedule")
-_HOUSE["calefaccion"]["valvulas"] = [_clim("climate.habitacion_entrada", "Entrada", "auto", "idle", 22.0, 19.0, _PRESETS, "schedule"),
-                                     _clim("climate.habitacion_matrimonio", "Matrimonio", "auto", "heating", 20.5, 21.0, _PRESETS, "schedule"),
-                                     _clim("climate.dormitorio_secundario", "Dormitorio secundario", "auto", "idle", 22.0, 19.0, _PRESETS, "schedule")]
+_HOUSE["calefaccion"]["termostato"] = _clim("climate.sala_de_estar", "Salón", "auto", "heating", 22.1, 22.0, _PRESETS, "schedule", hum=58)
+_HOUSE["calefaccion"]["valvulas"] = [_clim("climate.dormitorio", "Dormitorio", "auto", "idle", 21.9, 19.0, _PRESETS, "schedule", hum=54),
+                                     _clim("climate.ninos", "Niños", "auto", "idle", 21.0, 19.0, _PRESETS, "schedule", icon="🦄"),
+                                     _clim("climate.despacho", "Despacho", "auto", "heating", 21.7, 22.0, _PRESETS, "schedule")]
 _HOUSE["aire"] = [{**_clim("climate.daikin", "Daikin", "unavailable", None, None, None, modes=()), "disponible": False,
                    "corriente": {"entidad": "switch.encendido_aire_acondicionado_switch_0", "encendida": False, "disponible": True}}]
 
@@ -167,8 +167,48 @@ def house_command(action: str, body: dict) -> None:
         c["consigna"] = round(min(c["max"], max(c["min"], float(body["grados"]))) * 2) / 2
     elif action == "preset":
         c["preset"] = body["preset"]
+        if body["preset"] == "boost":
+            c.update(modo="heat", accion="heating")
     elif action == "modo":
         c["modo"] = body["modo"]
+        if body["modo"] == "off":
+            c.update(accion="off", preset=None)
+        elif body["modo"] == "auto":
+            c.update(preset="schedule", accion="idle")
+
+
+async def house_history() -> dict:
+    """Ayer y hoy de cada estancia, inventados pero con la forma de Home Assistant, por el mismo camino que los reales."""
+    from .house import history_summary
+    zone = config.zone()
+    now = datetime.now(zone)
+    start = datetime.combine(now.date() - timedelta(days=1), datetime.min.time(), zone)
+    rooms = [(c["entidad"], c["actual"], i) for i, c in
+             enumerate([_HOUSE["calefaccion"]["termostato"], *_HOUSE["calefaccion"]["valvulas"]])]
+    out = {}
+    for entity, base, k in rooms:
+        rows, t = [], start
+        while t <= now:
+            h = t.hour + t.minute / 60
+            # programa: 18 de noche, 19 de mañana, consigna de la habitación desde mediodía (dormitorios, de 18 a 22)
+            sp = 18.0 if h < 7 else 19.0 if h < 11.5 else 22.0 if k == 0 else 23.0 if 18 <= h < 22 else 19.0 + k % 2
+            temp = (base - 0.6 * math.cos((h - 3 - k) / 24 * 2 * math.pi) + 0.15 * math.sin(h * 3.1 + k)
+                    - (0.3 * (k + 1) if t.date() < now.date() else 0))
+            heating = temp < sp - 0.2
+            if heating:
+                temp = sp - 0.1
+            rows.append({"state": "auto", "last_changed": t.astimezone(timezone.utc).isoformat(),
+                         "attributes": {"current_temperature": round(temp, 1), "temperature": sp,
+                                        "hvac_action": "heating" if heating else "idle",
+                                        "heating_power_request": 60 + 40 * ((h * 7 + k) % 1) if heating else 0}})
+            t += timedelta(minutes=10)
+        out[entity] = history_summary(rows, now, zone, True)
+    for i, c in enumerate(_HOUSE["temperaturas"]):
+        rows = [{"state": round(c["temp"] - (2.5 if c["nombre"] != "Cocina" else 0.8) * math.cos(((start + timedelta(minutes=10 * j)).hour - 15) / 24 * 2 * math.pi), 1),
+                 "last_changed": (start + timedelta(minutes=10 * j)).astimezone(timezone.utc).isoformat()}
+                for j in range(int((now - start).total_seconds() // 600) + 1)]
+        out[c["entidad"]] = history_summary(rows, now, zone, False)
+    return {"habitaciones": out}
 
 
 async def consumption(prices: list) -> dict:
