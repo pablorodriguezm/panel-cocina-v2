@@ -6,7 +6,7 @@
 name: panel-cocina
 services:
   panel:
-    image: ghcr.io/pablorodriguezm/panel-cocina-v2:sha-c2b2835
+    image: ghcr.io/pablorodriguezm/panel-cocina-v2:sha-a7cf817
     container_name: panel-cocina
     environment:
       TZ: Europe/Madrid
