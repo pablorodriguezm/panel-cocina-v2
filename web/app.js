@@ -1090,11 +1090,11 @@ function renderHoyBottom() {
 
   // Compra
   const [shop] = lists();
-  const n = shop?.items.length || 0;
+  const toBuy = pendingItems(shop), n = toBuy.length;
   $("shop-mini").setAttribute("style", "--tint:#2E9E5B");
   $("shop-mini").innerHTML = `<span class="lbl">🛒 ${esc((shop?.nombre || "Compra").toUpperCase())}</span>
     <span class="big">${n ? `${n} ${n === 1 ? "cosa" : "cosas"}` : "Nada pendiente"}</span>
-    <span class="sub">${shop ? shop.items.slice(0, 5).map((i) => esc(i.titulo)).join(" · ") : ""}</span>`;
+    <span class="sub">${toBuy.slice(0, 5).map((i) => esc(i.titulo)).join(" · ")}</span>`;
   $("shop-mini").onclick = () => go("tareas");
 
   // Luz y coche
@@ -1642,20 +1642,49 @@ function dueLabel(v, now) {
   return `<span class="due${late ? " late" : ""}">${late ? "vencido " : ""}${esc(relDay(d, now).toLowerCase())}</span>`;
 }
 
-function listCard(l, now, ic, tint) {
+// Lo marcado como comprado sigue en la lista (tachado y al final) hasta que el Atajo lo completa en Recordatorios
+const pendingItems = (l) => (l?.items || []).filter((i) => !i.marcado);
+
+function listCard(l, now, ic, tint, markable = false) {
+  const sorted = markable ? [...pendingItems(l), ...l.items.filter((i) => i.marcado)] : l.items;
+  const row = (i) => {
+    const body = `<div class="grow">${esc(i.titulo)}${i.notas ? ` <small>${esc(i.notas)}</small>` : ""}</div>`
+      + (i.marcado ? `<span class="due bought">comprado</span>` : i.panel ? `<span class="due from-panel">desde el panel</span>` : "")
+      + dueLabel(i.vence, now);
+    if (!markable) return `<li>${body}</li>`;
+    return `<li><button class="mark${i.marcado ? " on" : ""}" data-t="${esc(i.titulo)}" ${state.markBusy === i.titulo ? "disabled" : ""}>
+      <span class="tick" aria-hidden="true">${i.marcado ? "✓" : ""}</span>${body}</button></li>`;
+  };
+  const left = pendingItems(l).length;
   const items = l.items.length
-    ? `<ul class="items">${l.items.map((i) => `<li><div class="grow">${esc(i.titulo)}${i.notas ? ` <small>${esc(i.notas)}</small>` : ""}</div>${i.panel ? `<span class="due from-panel">desde el panel</span>` : ""}${dueLabel(i.vence, now)}</li>`).join("")}</ul>`
+    ? `<ul class="items">${sorted.map(row).join("")}</ul>`
     : `<p class="empty">${l.updated ? "No queda nada pendiente." : "Esta lista aún no ha llegado desde el iPhone."}</p>`;
+  const hint = markable && l.items.length
+    ? `<p class="note mark-hint">${left < l.items.length ? "Lo tachado se completa en Recordatorios la próxima vez que el iPhone envíe la lista." : "Toca lo que ya esté comprado para tacharlo."}</p>` : "";
   const old = l.updated && Date.now() / 1000 - l.updated > 12 * 3600
     ? `<p class="stale">Recibida por última vez ${relDay(new Date(l.updated * 1000), now)} a las ${hm(new Date(l.updated * 1000))}</p>` : "";
-  const count = l.items.length ? `<span class="pill">${l.items.length}</span>` : "";
-  return head(ic, l.nombre, tint, count) + `<div class="scroll">${items}</div>` + old;
+  const count = left ? `<span class="pill">${left}</span>` : "";
+  return head(ic, l.nombre, tint, count) + `<div class="scroll">${items}</div>` + hint + old;
+}
+
+async function markBought(titulo) {
+  if (state.markBusy) return;
+  state.markBusy = titulo;
+  renderLists();
+  try {
+    const r = await fetch("/api/recordatorios/marcar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ titulo }) });
+    if (r.ok && state.home) state.home.recordatorios = (await r.json()).recordatorios;
+  } catch (e) { console.warn(e); }
+  state.markBusy = null;
+  render();
 }
 
 function renderLists() {
   const now = new Date();
   const [shop, ...others] = lists();
-  $("shopping").innerHTML = shop ? listCard(shop, now, "🛒", "#2E9E5B") : head("🛒", "Compra", "#2E9E5B") + `<p class="empty">Sin listas configuradas.</p>`;
+  $("shopping").innerHTML = shop ? listCard(shop, now, "🛒", "#2E9E5B", true) : head("🛒", "Compra", "#2E9E5B") + `<p class="empty">Sin listas configuradas.</p>`;
+  $("shopping").querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => markBought(b.dataset.t)));
   $("lists").innerHTML = others.length
     ? others.map((l) => `<article class="card fill">${listCard(l, now, "✅", "#3F7FD9")}</article>`).join("")
     : `<article class="card fill">${head("✅", "Tareas", "#3F7FD9")}<p class="empty">Añade más listas de Recordatorios en config.yaml.</p></article>`;
