@@ -47,7 +47,7 @@ def test_build_keeps_only_allowed_modes_and_presets():
     assert out["calefaccion"]["termostato"]["presets"][0]["nombre"] == "Programa"
     assert [m["id"] for m in out["aire"][0]["modos"]] == ["off", "heat", "cool"]  # dry no está en config
     assert out["aire"][0]["presets"] == []
-    assert out["temperaturas"] == [{"entidad": "sensor.cocina", "nombre": "Cocina", "temp": 22.8, "icono": "🍲", "humedad": None}]
+    assert out["temperaturas"] == [{"entidad": "sensor.cocina", "nombre": "Cocina", "temp": 22.8, "icono": "🍲", "humedad": None, "valvula": None}]
     assert out["calefaccion"]["valvulas"][0]["icono"] == "🛏️"
     assert [m["id"] for m in out["calefaccion"]["termostato"]["modos"]] == ["off"]  # sin auto: la tablet no enseña Pausa
     assert out["musica"]["titulo"] == "Purple Rain" and out["musica"]["volumen"] == 0.34
@@ -227,3 +227,49 @@ def test_sources_house_reads_all_states_once_with_auto(tmp_path, monkeypatch):
     assert FakeHA.calls == 1
     assert [v["nombre"] for v in out["calefaccion"]["valvulas"]] == ["Despacho"]
     assert out["calefaccion"]["termostato"]["nombre"] == "Salón" and out["temperaturas"][0]["temp"] == 21.5
+
+
+def test_history_uses_last_updated_for_attribute_changes():
+    """En una válvula Netatmo el estado («auto») no cambia: last_changed se queda quieto y lo que se mueve es
+    last_updated, con la temperatura en los atributos."""
+    now = datetime(2026, 12, 5, 9, 0, tzinfo=ZONE)
+    old = "2026-11-20T10:00:00+00:00"
+    rows = [{"state": "auto", "last_changed": old, "last_updated": t.astimezone(timezone.utc).isoformat(),
+             "attributes": {"current_temperature": temp, "temperature": 19, "hvac_action": "idle"}}
+            for t, temp in [(datetime(2026, 12, 4, 0, 0, tzinfo=ZONE), 18.0), (datetime(2026, 12, 4, 9, 0, tzinfo=ZONE), 19.0),
+                            (datetime(2026, 12, 5, 0, 0, tzinfo=ZONE), 20.0), (datetime(2026, 12, 5, 8, 0, tzinfo=ZONE), 21.0)]]
+    s = house.history_summary(rows, now, ZONE, True)
+    assert s["serie"][0][0] == 20.0 and s["serie"][-1][0] == 21.0
+    assert s["vs_ayer"]["hora"] == 2.0                    # 21 ahora frente a 19 ayer a las 9:00
+    assert s["ayer"][0] == 18.0 and s["ayer"][60] == 19.0 and s["minutos_ayer"] == 1440 and len(s["ayer"]) == 145
+
+
+def test_sensor_of_a_room_with_valve_is_marked_not_repeated(tmp_path, monkeypatch):
+    _set(tmp_path, monkeypatch, CFG.replace(
+        "temperaturas: [{entidad: sensor.cocina, nombre: Cocina}]",
+        "temperaturas: [{entidad: sensor.cocina, nombre: Cocina}, {entidad: sensor.dorm, nombre: H. Dormitorio},"
+        " {entidad: sensor.salon2, nombre: Estación, valvula: climate.salon}]"))
+    sensor = lambda e, v: {"entity_id": e, "state": v, "attributes": {}}  # noqa: E731
+    out = house.build({"climate.salon": climate("climate.salon"), "climate.dormitorio": climate("climate.dormitorio"),
+                       "sensor.cocina": sensor("sensor.cocina", "20"), "sensor.dorm": sensor("sensor.dorm", "19"),
+                       "sensor.salon2": sensor("sensor.salon2", "21")})
+    assert [(t["nombre"], t["valvula"]) for t in out["temperaturas"]] == \
+        [("Cocina", None), ("H. Dormitorio", "climate.dormitorio"), ("Estación", "climate.salon")]
+    assert house.room_key("Habitación entrada") == house.room_key("H. Entrada") == "entrada"
+    assert house.room_key("Salón") == house.room_key("salon")
+
+
+def test_pause_valve_without_off_goes_to_minimum_and_thermostat_uses_off():
+    valve = climate("climate.dormitorio", "auto", hvac_modes=["auto", "heat"], min_temp=7)
+    st = {"climate.dormitorio": valve, "climate.salon": climate("climate.salon", "auto", hvac_modes=["auto", "heat", "off"])}
+    assert house.command("pausa", {"entidad": "climate.dormitorio", "pausar": True}, st) == \
+        ("climate", "set_temperature", {"entity_id": "climate.dormitorio", "temperature": 7})
+    assert house.command("pausa", {"entidad": "climate.salon", "pausar": True}, st)[2] == {"entity_id": "climate.salon", "hvac_mode": "off"}
+    assert house.command("pausa", {"entidad": "climate.dormitorio", "pausar": False}, st)[2]["hvac_mode"] == "auto"
+    with pytest.raises(ValueError):
+        house.command("pausa", {"entidad": "climate.aire", "pausar": True}, {"climate.aire": climate("climate.aire")})
+    paused = climate("climate.dormitorio", "heat", hvac_modes=["auto", "heat"], min_temp=7, temperature=7, preset_mode="manual")
+    v = house.build({"climate.salon": st["climate.salon"], "climate.dormitorio": paused})["calefaccion"]["valvulas"][0]
+    assert v["pausable"] and v["en_pausa"] and v["preset_nombre"] == "Manual"
+    v = house.build({"climate.salon": st["climate.salon"], "climate.dormitorio": valve})["calefaccion"]["valvulas"][0]
+    assert v["pausable"] and not v["en_pausa"]
