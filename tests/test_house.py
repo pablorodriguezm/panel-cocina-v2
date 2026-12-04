@@ -1,5 +1,8 @@
 import pytest
 
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
 from app import config, house
 
 CFG = """
@@ -43,7 +46,9 @@ def test_build_keeps_only_allowed_modes_and_presets():
     assert out["calefaccion"]["termostato"]["presets"][0]["nombre"] == "Programa"
     assert [m["id"] for m in out["aire"][0]["modos"]] == ["off", "heat", "cool"]  # dry no está en config
     assert out["aire"][0]["presets"] == []
-    assert out["temperaturas"] == [{"nombre": "Cocina", "temp": 22.8}]
+    assert out["temperaturas"] == [{"entidad": "sensor.cocina", "nombre": "Cocina", "temp": 22.8, "icono": "🍲", "humedad": None}]
+    assert out["calefaccion"]["valvulas"][0]["icono"] == "🛏️"
+    assert [m["id"] for m in out["calefaccion"]["termostato"]["modos"]] == ["off"]  # sin auto: la tablet no enseña Pausa
     assert out["musica"]["titulo"] == "Purple Rain" and out["musica"]["volumen"] == 0.34
 
 
@@ -114,3 +119,61 @@ def test_power_command_only_touches_its_switch_and_protects_a_running_aircon(tmp
         house.command("corriente", {"entidad": "climate.salon", "encendida": True}, {})   # la calefacción no tiene
     with pytest.raises(ValueError):
         house.command("corriente", {"entidad": "switch.otro", "encendida": True}, {})
+
+
+def test_valve_pause_and_resume_are_hvac_off_and_auto():
+    st = {"climate.dormitorio": climate("climate.dormitorio", "auto", hvac_modes=["auto", "heat", "off"])}
+    assert house.command("modo", {"entidad": "climate.dormitorio", "modo": "off"}, st) == \
+        ("climate", "set_hvac_mode", {"entity_id": "climate.dormitorio", "hvac_mode": "off"})
+    assert house.command("modo", {"entidad": "climate.dormitorio", "modo": "auto"}, st)[2]["hvac_mode"] == "auto"
+    with pytest.raises(ValueError):  # heat (manual) no está entre los modos de la calefacción
+        house.command("modo", {"entidad": "climate.dormitorio", "modo": "heat"}, st)
+    b = house.build(st)["calefaccion"]["valvulas"][0]
+    assert [m["id"] for m in b["modos"]] == ["auto", "off"]
+
+
+def test_humidity_sensor_and_icon_from_config(tmp_path, monkeypatch):
+    _set(tmp_path, monkeypatch, CFG.replace("[{entidad: climate.dormitorio, nombre: Dormitorio}]",
+                                            "[{entidad: climate.dormitorio, nombre: Dormitorio, icono: 🦄, humedad: sensor.dorm_h}]"))
+    assert "sensor.dorm_h" in house.entities()
+    v = house.build({"climate.dormitorio": climate("climate.dormitorio"),
+                     "sensor.dorm_h": {"entity_id": "sensor.dorm_h", "state": "54.4", "attributes": {}}})["calefaccion"]["valvulas"][0]
+    assert v["icono"] == "🦄" and v["humedad"] == 54.4
+
+
+ZONE = ZoneInfo("Europe/Madrid")
+
+
+def _rows(start, end, fn):
+    out, t = [], start
+    while t <= end:
+        temp, sp, heating = fn(t)
+        out.append({"state": "auto", "last_changed": t.astimezone(timezone.utc).isoformat(),
+                    "attributes": {"current_temperature": temp, "temperature": sp,
+                                   "hvac_action": "heating" if heating else "idle"}})
+        t += timedelta(minutes=30)
+    return out
+
+
+def test_history_summary_today_series_vs_yesterday_and_range():
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=ZONE)
+    start = datetime(2026, 12, 3, 0, 0, tzinfo=ZONE)
+    # ayer a 20 °C todo el día; hoy a 21 °C, calentando de 6:00 a 7:00 con consigna 21
+    rows = _rows(start, now, lambda t: (21.0, 21.0, t.hour == 6) if t.date() == now.date() else (20.0, 19.0, False))
+    s = house.history_summary(rows, now, ZONE, True)
+    assert s["minutos_dia"] == 1440 and s["ahora"] == 720 and s["paso"] == 10
+    assert len(s["serie"]) == 73 and s["serie"][0][:2] == [21.0, 21.0]
+    assert s["serie"][36][2] == 1.0 and s["serie"][42][2] == 0.0  # 6:00 calentando, 7:00 ya no
+    assert s["vs_ayer"] == {"hora": 1.0, "media": 1.0}
+    assert s["rango"]["min"] == 20.0 and s["rango"]["max"] == 21.0
+
+
+def test_history_summary_off_has_no_setpoint_and_dst_day_is_longer():
+    now = datetime(2026, 10, 25, 12, 0, tzinfo=ZONE)  # cambio de hora: el día tiene 25 h
+    rows = [{"state": "off", "last_changed": "2026-10-24T00:00:00+00:00",
+             "attributes": {"current_temperature": 19.5, "temperature": 7, "hvac_action": "off"}}]
+    s = house.history_summary(rows, now, ZONE, True)
+    assert s["minutos_dia"] == 1500 and s["serie"][-1][:2] == [19.5, None]
+    assert house.history_summary([], now, ZONE, False) is None
+    sensor = house.history_summary([{"state": "13.7", "last_changed": "2026-10-24T00:00:00+00:00"}], now, ZONE, False)
+    assert sensor["serie"][0] == [13.7, None, 0.0] and sensor["vs_ayer"]["hora"] == 0.0

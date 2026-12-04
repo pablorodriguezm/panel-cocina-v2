@@ -23,6 +23,7 @@ POST /api/copias/ok       → el stack «copias» avisa de que la copia de segur
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
 GET  /api/casa            → calefacción, aire, temperaturas y música
+GET  /api/casa/historial  → ayer y hoy de cada estancia: gráfica del día, «vs. ayer» y rango de 24 h
 GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy por horas
 POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
 GET /api/usuario/{id}     → lo de cada uno: su trayecto
@@ -92,6 +93,8 @@ async def lifespan(_: FastAPI):
         return list((await ha.states(ids)).items()) if ids else []
     state["outdoor"] = Cached("exterior", 5 * 60, _outdoor)
     state["house"] = Cached("casa", 20, (lambda: demo.house()) if DEMO else (lambda: sources.house(ha)))
+    state["house_history"] = Cached("casa-historial", 5 * 60,
+                                    (lambda: demo.house_history()) if DEMO else (lambda: sources.house_history(ha)))
     # Consumo real del aire (circuito de climatización): cada 10 minutos
     state["air_store"] = aire.Store()
     async def _air():
@@ -211,6 +214,11 @@ async def user(user_id: str):
 @app.get("/api/casa")
 async def home_house():
     return await state["house"].get()
+
+
+@app.get("/api/casa/historial")
+async def home_house_history():
+    return await state["house_history"].get()
 
 
 @app.get("/api/consumo")

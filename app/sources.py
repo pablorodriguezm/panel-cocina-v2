@@ -56,10 +56,14 @@ class HomeAssistant:
                                    timeout=TIMEOUT, json=data)
         r.raise_for_status()
 
-    async def history(self, entity_id: str, start: datetime, end: datetime) -> list[dict]:
+    async def history(self, entity_id: str, start: datetime, end: datetime, attributes: bool = False) -> list[dict]:
+        """Estados de una entidad entre dos momentos. Con `attributes`, cada estado con sus atributos (un climate.*
+        guarda la temperatura y la consigna en ellos)."""
+        params = {"filter_entity_id": entity_id, "end_time": end.isoformat()}
+        if not attributes:
+            params.update(minimal_response="", no_attributes="")
         r = await self.client.get(f"{self._base}/api/history/period/{start.isoformat()}", headers=self._headers(),
-                                  timeout=TIMEOUT, params={"filter_entity_id": entity_id, "end_time": end.isoformat(),
-                                                           "minimal_response": "", "no_attributes": ""})
+                                  timeout=TIMEOUT, params=params)
         r.raise_for_status()
         rows = r.json()
         return rows[0] if rows else []
@@ -156,6 +160,30 @@ async def house(ha: HomeAssistant) -> dict | None:
     if not ids:
         return None
     return house_mod.build(await ha.states(ids))
+
+
+async def house_history(ha: HomeAssistant) -> dict | None:
+    """Historial de ayer y hoy de cada estancia de la casa (gráficas, «vs. ayer» y rangos de 24 h)."""
+    import asyncio
+    from . import house as house_mod
+    rooms = house_mod.rooms()
+    if not rooms:
+        return None
+    zone = config.zone()
+    now = datetime.now(zone)
+    start = datetime.combine(now.date() - timedelta(days=1), datetime.min.time(), zone) - timedelta(hours=1)
+
+    async def one(entity: str):
+        climate = entity.startswith("climate.")
+        try:
+            rows = await ha.history(entity, start, now, attributes=climate)
+        except httpx.HTTPError as e:
+            logging.getLogger("panel.casa").warning("Historial de %s: %s", entity, e)
+            return None
+        return house_mod.history_summary(rows, now, zone, climate)
+
+    ids = list(dict.fromkeys(r["entidad"] for r in rooms))
+    return {"habitaciones": dict(zip(ids, await asyncio.gather(*(one(e) for e in ids))))}
 
 
 # Horas ya cerradas del consumo calculado con la potencia, por sensor: así cada 30 s solo se pide el historial de
