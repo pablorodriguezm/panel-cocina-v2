@@ -203,8 +203,9 @@ class FakeTrydan:
             raise httpx.ConnectTimeout("sin respuesta", request=req)
         if url.endswith("/RealTimeData"):
             return httpx.Response(200, json=self.d, request=req)
-        if "/write/Paused=" in url:
-            self.d["Paused"] = int(url.rsplit("=", 1)[1])
+        if "/write/" in url:
+            key, value = url.rsplit("/", 1)[1].split("=")
+            self.d[key] = int(value)
             return httpx.Response(200, text="OK", request=req)
         return httpx.Response(404, request=req)
 
@@ -252,3 +253,30 @@ def test_solo_directo_y_sin_respuesta_es_error(tmp_path, cfg):
     ch.client = trydan
     with pytest.raises(RuntimeError):
         run(ch.step())
+
+
+def test_bloqueado_lo_desbloquea_al_cargar(tmp_path, cfg):
+    direct_cfg(cfg)
+    ha, trydan = FakeHA(), FakeTrydan(paused=0)
+    trydan.d["Locked"] = 1
+    ch, clock, _ = make(tmp_path, ha, "2026-12-04T03:10", rec())  # dentro del tramo, sin pausa pero bloqueado
+    ch.client = trydan
+    run(ch.step())
+    assert trydan.d["Locked"] == 0 and trydan.d["Paused"] == 0
+    assert any("/write/Locked=0" in u for u in trydan.urls)
+    # Para esperar solo pausa, no bloquea
+    clock.t = datetime.fromisoformat("2026-12-04T06:00")
+    run(ch.step())
+    assert trydan.d["Paused"] == 1 and trydan.d["Locked"] == 0
+
+
+def test_bloqueado_de_respaldo_por_home_assistant(tmp_path, cfg):
+    cfg.write_text("ubicacion: {latitud: 0, longitud: 0, zona: Europe/Madrid}\n"
+                   f"cargador: {{pausa: {PAUSA}, conectado: {CONECTADO}, bloqueo: switch.evse_bloquear}}\n",
+                   encoding="utf-8")
+    config.load.cache_clear()
+    ha = FakeHA(paused=True)
+    ha.st["switch.evse_bloquear"] = "on"
+    ch, _, _ = make(tmp_path, ha, "2026-12-04T03:10", rec())
+    run(ch.step())
+    assert ha.calls[:2] == [("switch", "turn_off", "switch.evse_bloquear"), ("switch", "turn_off", PAUSA)]

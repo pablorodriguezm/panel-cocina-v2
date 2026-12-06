@@ -1286,6 +1286,7 @@ function chargerLine() {
     cargar_ya: "Cargando ya, sin esperar al tramo",
     manual: "Manual: el panel no lo toca",
   }[c.estado] || c.estado;
+  const locked = c.bloqueado ? " · bloqueado" : "";
   const busy = state.chargerBusy ? " disabled" : "";
   const btns = [];
   if (c.automatico && !c.cargar_ya && c.enchufado && c.estado !== "cargando") btns.push(`<button class="ev-btn" data-ev="cargar_ya"${busy}>Cargar ya</button>`);
@@ -1293,7 +1294,7 @@ function chargerLine() {
   btns.push(c.automatico ? `<button class="ev-btn soft" data-ev="manual"${busy}>Manual</button>`
     : `<button class="ev-btn" data-ev="automatico"${busy}>Automático</button>`);
   const err = state.chargerError || c.error;
-  return `<div class="rec charger"><span class="e">🔌</span><div class="t"><small>${esc(c.nombre)}</small><b>${esc(text)}</b>
+  return `<div class="rec charger"><span class="e">🔌</span><div class="t"><small>${esc(c.nombre)}</small><b>${esc(text + locked)}</b>
     ${err ? `<span class="cost err">${esc(err)}</span>` : ""}<div class="ev-btns">${btns.join("")}</div></div></div>`;
 }
 
