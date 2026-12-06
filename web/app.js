@@ -1285,6 +1285,7 @@ function chargerLine() {
     completa: "En pausa · batería en su límite",
     cargar_ya: "Cargando ya, sin esperar al tramo",
     manual: "Manual: el panel no lo toca",
+    no_es_el_tesla: "No consta que sea el Tesla en casa: el panel no lo toca",
   }[c.estado] || c.estado;
   const locked = c.bloqueado ? " · bloqueado" : "";
   const busy = state.chargerBusy ? " disabled" : "";

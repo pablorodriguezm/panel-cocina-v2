@@ -98,7 +98,7 @@ def reminders() -> dict:
 
 async def car() -> dict:
     return {"nombre": "Tesla", "bateria": 64, "autonomia": 298, "autonomia_unidad": "km", "cargando": False, "enchufado": True,
-            "potencia_kw": None, "limite_carga": 80, "km": 23_418,
+            "potencia_kw": None, "limite_carga": 80, "km": 23_418, "en_casa": True, "ubicacion": "home",
             "ruedas": {"del_izq": 2.9, "del_der": 2.9, "tras_izq": 2.8, "tras_der": 2.9}, "ruedas_unidad": "bar",
             "actualizado": None}
 

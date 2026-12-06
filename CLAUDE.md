@@ -26,7 +26,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
   192.168.1.227, `/write/Paused=1|0`; si está bloqueado, al reanudar también `/write/Locked=0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
   HA (`cargador.pausa`). Única excepción a que todo pase por HA. El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
-  cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. Botones «Cargar ya» y
+  cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. En automático solo
+  con el Tesla en casa (`coche.entidades.ubicacion` en `home` y su cable puesto); con otro coche no toca nada. Botones «Cargar ya» y
   «Manual» en «Mejores horas».
 - **Aire:** solo el Daikin «climate.daikinap69395_room_temperature» (a veces sin corriente); los de Salón y H. Diego no van.
 - **Precio de la luz:** el PVPC de REE coincide con el sensor `sensor.esios_pvpc` de HA. El día del cambio de hora

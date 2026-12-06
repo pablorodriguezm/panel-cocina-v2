@@ -20,6 +20,18 @@ cargador fuera del tramo y lo reanuda al empezar. Código en `app/cargador.py`.
 La batería y el límite de carga del Tesla siguen viniendo de Home Assistant: sin ellos, el tramo es de 4 h fijas.
 La IP tiene que estar fija (reserva DHCP en el router).
 
+## Solo con el Tesla
+
+En automático, el panel solo actúa si lo enchufado es el Tesla en casa:
+
+- `coche.entidades.ubicacion` (el `device_tracker` del Tesla) en `home`, y
+- `coche.entidades.enchufado` (el cable según el propio Tesla) encendido.
+
+Si no consta (otro coche, o el Tesla fuera o sin datos), no toca nada: ni pausa ni desbloquea, y el Trydan sigue
+bloqueado. «Cargar ya» sí vale para cualquier coche, porque lo pulsa alguien. Una vez confirmado, vale hasta
+desenchufar: el Tesla dormido puede dejar de dar datos a mitad de la noche. Sin ninguna de esas dos entidades en
+`config.yaml`, se da por hecho que es el Tesla.
+
 ## Qué hace
 
 | Situación | Cargador |
@@ -31,6 +43,7 @@ La IP tiene que estar fija (reserva DHCP en el router).
 | Batería en su límite | En pausa. |
 | Desenchufado | Quita la pausa que haya puesto él y olvida el plan y «Cargar ya». Si el panel se cae, el coche carga como siempre. |
 | Sensor sin datos | No toca nada. |
+| Enchufado, pero no consta que sea el Tesla en casa | No toca nada («No consta que sea el Tesla en casa»). |
 
 El tramo es el mismo de «Mejores horas»: lo que le falta a la batería hasta su límite (75 kWh, eficiencia 0,9), a
 7 kW en valle y 4,5 kW en llano y punta, y solo si sale por debajo de la media del día.
@@ -68,5 +81,6 @@ Sin `ip` ni `pausa` no hace nada; con solo `ip`, no hay respaldo. Los nombres de
 | Aviso «El panel no puede programar el cargador» | Ni el Trydan ni Home Assistant contestan. Mira `/api/salud` → `cargador`. |
 | Aviso «El Trydan no contesta en la red» | El Trydan cambió de IP o se quedó sin wifi. Funciona por HA mientras tanto. Prueba `curl http://192.168.1.227/RealTimeData` desde ZimaOS. |
 | Pone «bloqueado» en «Mejores horas» | «Bloquear EVSE» activado (desde la app de V2C o HA) | El panel lo desbloquea al empezar el tramo o con «Cargar ya». En «Manual» no lo toca. |
+| «No consta que sea el Tesla en casa» con el Tesla enchufado | El `device_tracker` no está en `home` (zona de casa en HA demasiado pequeña) o el sensor del cable del Tesla no ha cambiado aún | Revisar las dos entidades en HA; el coche refresca cada 2 min. «Cargar ya» mientras tanto. |
 | Se reanuda pero el Tesla no carga | El coche se durmió durante la pausa: configura `despertar` con el interruptor de carga del Tesla. |
 | Pone «Sin datos del cargador» | El sensor `conectado` (o el del coche) está `unavailable`. |

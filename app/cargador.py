@@ -15,6 +15,10 @@ mismo que enseña «Mejores horas» (lo que le falta a la batería hasta su lím
 - Solo manda una orden cuando cambia lo que quiere: si alguien reanuda o pausa desde la app de V2C, el panel no se
   pelea con él hasta el siguiente cambio (empieza o acaba el tramo, o se desenchufa).
 - Al desenchufar, deja el cargador sin pausa: si el panel se cae, el coche carga como siempre al enchufarlo.
+- Solo con el Tesla: en automático actúa si el Tesla está en casa (coche.entidades.ubicacion en «home») y dice que
+  tiene el cable puesto (coche.entidades.enchufado). Si no consta (otro coche, o el Tesla sin datos), no toca nada:
+  ni pausa ni desbloquea. «Cargar ya» sí vale para cualquier coche, porque lo pulsa alguien. Una vez confirmado,
+  vale hasta desenchufar: el Tesla dormido puede dejar de dar datos a mitad de la noche.
 """
 from __future__ import annotations
 
@@ -57,8 +61,20 @@ def _on(st: dict | None) -> bool | None:
     return str(st["state"]).lower() in ("on", "true", "connected", "plugged_in", "charging")
 
 
+def is_tesla(car: dict | None) -> bool:
+    """¿Lo enchufado es el Tesla? Con las entidades que haya en config.yaml: en casa y con el cable puesto.
+    Sin ninguna de las dos configurada, se da por hecho (como antes); configurada pero sin dato, no."""
+    ent = (config.load().get("coche") or {}).get("entidades") or {}
+    checks = []
+    if ent.get("ubicacion"):
+        checks.append((car or {}).get("en_casa") is True)
+    if ent.get("enchufado"):
+        checks.append((car or {}).get("enchufado") is True)
+    return all(checks)
+
+
 def desired(now: datetime, plugged: bool | None, auto: bool, forced: bool, plan: dict | None,
-            margin_min: float) -> tuple[str | None, str]:
+            margin_min: float, tesla: bool = True) -> tuple[str | None, str]:
     """Qué quiere el panel: «carga», «pausa» o None (no tocar), y por qué (para la tablet)."""
     if not plugged:
         return None, "desconectado"
@@ -66,6 +82,8 @@ def desired(now: datetime, plugged: bool | None, auto: bool, forced: bool, plan:
         return None, "manual"
     if forced:
         return "carga", "cargar_ya"
+    if not tesla:
+        return None, "no_es_el_tesla"
     if not plan:
         return "pausa", "esperando"
     if plan.get("completa"):
@@ -95,8 +113,10 @@ class Charger:
     """`recommendation`: devuelve la recomendación «coche» de «Mejores horas» (o None)."""
 
     def __init__(self, ha, recommendation: Callable[[], Awaitable[dict | None]], path: Path | None = None,
-                 clock: Callable[[], datetime] | None = None, client: httpx.AsyncClient | None = None):
+                 clock: Callable[[], datetime] | None = None, client: httpx.AsyncClient | None = None,
+                 car: Callable[[], Awaitable[dict | None]] | None = None):
         self.ha = ha
+        self.car = car              # datos del Tesla (en casa, enchufado), para no actuar con otros coches
         self.client = client        # para hablar directo con el Trydan (None: solo Home Assistant)
         self.recommendation = recommendation
         self.path = path or DATA_PATH
@@ -106,6 +126,7 @@ class Charger:
         self.plan: dict | None = None
         self.fixed = False          # el tramo ya ha empezado: no se recalcula hasta que acabe
         self.sent: str | None = None
+        self.tesla = False          # confirmado que lo enchufado es el Tesla en casa (hasta desenchufar)
         self.plugged: bool | None = None
         self.paused: bool | None = None
         self.locked: bool | None = None
@@ -115,6 +136,7 @@ class Charger:
             d = json.loads(self.path.read_text(encoding="utf-8"))
             self.auto, self.forced = bool(d.get("automatico", True)), bool(d.get("forzar", False))
             self.plan, self.fixed, self.sent = d.get("plan"), bool(d.get("fijo")), d.get("enviado")
+            self.tesla = bool(d.get("tesla"))
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -124,7 +146,7 @@ class Charger:
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".cargador-")
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"automatico": self.auto, "forzar": self.forced, "plan": self.plan, "fijo": self.fixed,
-                           "enviado": self.sent}, f, ensure_ascii=False)
+                           "enviado": self.sent, "tesla": self.tesla}, f, ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError as e:
             LOG.warning("No se puede guardar el estado del cargador: %s", e)
@@ -209,6 +231,7 @@ class Charger:
         if not self.plugged:
             # Desenchufado: se olvida el plan (y «cargar ya») y se quita la pausa que haya puesto el panel
             self.plan, self.forced, self.fixed, self.reason = None, False, False, "desconectado"
+            self.tesla = False
             if self.sent == "pausa":
                 await self._send(c, "carga")
             self.sent = None  # al enchufar, sesión nueva
@@ -222,7 +245,9 @@ class Charger:
             self.plan = plan_from(await self.recommendation())
             if self.plan and not self.plan.get("completa") and datetime.fromisoformat(self.plan["inicio"]) <= now:
                 self.fixed = True
-        want, self.reason = desired(now, self.plugged, self.auto, self.forced, self.plan, float(c["margen_min"]))
+        self.tesla = self.tesla or (is_tesla(await self.car()) if self.car else True)
+        tesla = self.tesla
+        want, self.reason = desired(now, self.plugged, self.auto, self.forced, self.plan, float(c["margen_min"]), tesla)
         if want and want != self.sent:
             if (want == "pausa") == self.paused and not (want == "carga" and self.locked):
                 self.sent = want  # ya está así: no hace falta orden
