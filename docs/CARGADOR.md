@@ -11,6 +11,8 @@ cargador fuera del tramo y lo reanuda al empezar. Código en `app/cargador.py`.
    - `GET http://192.168.1.227/write/Paused=1` pausa; `Paused=0` reanuda.
    - Si está bloqueado (`Locked: 1`, «Bloquear EVSE»), no carga aunque no esté en pausa: al reanudar, el panel
      también lo desbloquea con `/write/Locked=0`. Para esperar solo pausa: nunca lo bloquea.
+     En casa, el Trydan se bloquea solo al desconectar el cable, para que nadie más pueda cargar: el bloqueo vuelve
+     en cuanto se desenchufa el coche.
 2. **Respaldo por Home Assistant** (`cargador.pausa`): si el Trydan no contesta, el interruptor «Pausar sesión» de la
    integración V2C (y, si está bloqueado, apaga «Bloquear EVSE», `cargador.bloqueo`). Sale un aviso («El Trydan no
    contesta en la red…»).
