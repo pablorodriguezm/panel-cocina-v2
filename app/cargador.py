@@ -5,8 +5,10 @@ mismo que enseña «Mejores horas» (lo que le falta a la batería hasta su lím
 - Directo al Trydan por su API local (config.yaml «cargador.ip»): `GET /RealTimeData` para saber si hay coche
   (`ChargeState`: 0 sin coche, 1 conectado, 2 cargando) y si está en pausa (`Paused`), y `GET /write/Paused=1|0`
   para pausar o reanudar. Si el Trydan no contesta, de respaldo por Home Assistant: el interruptor «Pausar sesión»
-  de la integración V2C («cargador.pausa», encendido = en pausa). Pausar o reanudar es la única orden; la tablet
-  solo elige entre automático, «cargar ya» y no tocar nada.
+  de la integración V2C («cargador.pausa», encendido = en pausa). La tablet solo elige entre automático, «cargar ya»
+  y no tocar nada.
+- Bloqueado («Bloquear EVSE», `Locked`), el Trydan no carga aunque no esté en pausa: al reanudar, el panel también lo
+  desbloquea (`/write/Locked=0` o, de respaldo, «cargador.bloqueo» apagado). Para esperar solo pausa, nunca bloquea.
 - Mientras el tramo no ha empezado se recalcula (a las 20:30 sale el precio de mañana y puede haber uno mejor); en
   cuanto empieza, queda fijo hasta su final más un margen. Si al acabar aún le falta, se busca el siguiente tramo.
 - Sin tramo barato (p. ej. por la tarde, sin el precio de mañana) se queda en pausa esperando.
@@ -106,6 +108,7 @@ class Charger:
         self.sent: str | None = None
         self.plugged: bool | None = None
         self.paused: bool | None = None
+        self.locked: bool | None = None
         self.reason = "desconectado"
         self.status: dict = {"error": None, "ultima_orden": None, "via": None, "error_directo": None}
         try:
@@ -132,14 +135,17 @@ class Charger:
         d = r.json()
         self.plugged = int(d["ChargeState"]) in (1, 2)
         self.paused = int(d["Paused"]) == 1
+        self.locked = int(d.get("Locked", 0)) == 1
 
     async def _read_ha(self, c: dict) -> None:
         """Enchufado (el sensor del cargador o, si no hay, el del coche) y si está en pausa."""
         car_plug = ((config.load().get("coche") or {}).get("entidades") or {}).get("enchufado")
         plug = c.get("conectado") or car_plug
-        st = await self.ha.states([c["pausa"]] + ([plug] if plug else []))
+        lock = c.get("bloqueo")
+        st = await self.ha.states([c["pausa"]] + ([plug] if plug else []) + ([lock] if lock else []))
         self.paused = _on(st.get(c["pausa"]))
         self.plugged = _on(st.get(plug)) if plug else None
+        self.locked = _on(st.get(lock)) if lock else None
 
     def _direct(self, c: dict) -> bool:
         return bool(c["ip"]) and self.client is not None
@@ -163,21 +169,27 @@ class Charger:
             await self._read_ha(c)
             self.status["via"] = "home_assistant"
 
-    async def _send(self, c: dict, want: str) -> None:
-        sent = False
+    async def _write(self, c: dict, key: str, value: int, entity: str | None) -> None:
+        """Una orden al Trydan («Paused» o «Locked»): directa y, si no contesta, por el interruptor de HA."""
         if self._direct(c):
             try:
-                r = await self.client.get(f"http://{c['ip']}/write/Paused={1 if want == 'pausa' else 0}", timeout=TIMEOUT)
+                r = await self.client.get(f"http://{c['ip']}/write/{key}={value}", timeout=TIMEOUT)
                 r.raise_for_status()
-                sent = True
                 self.status["via"], self.status["error_directo"] = "directo", None
+                return
             except httpx.HTTPError as e:
                 self.status["error_directo"] = f"{c['ip']}: {e or type(e).__name__}"
-                if not self._ha(c):
+                if not (entity and self.ha is not None):
                     raise RuntimeError(f"El Trydan ({c['ip']}) no contesta: {e or type(e).__name__}") from e
-        if not sent and self._ha(c):
-            await self.ha.call("switch", "turn_on" if want == "pausa" else "turn_off", {"entity_id": c["pausa"]})
+        if entity and self.ha is not None:
+            await self.ha.call("switch", "turn_on" if value else "turn_off", {"entity_id": entity})
             self.status["via"] = "home_assistant"
+
+    async def _send(self, c: dict, want: str) -> None:
+        if want == "carga" and self.locked:  # bloqueado no carga aunque se quite la pausa
+            await self._write(c, "Locked", 0, c.get("bloqueo"))
+            self.locked = False
+        await self._write(c, "Paused", 1 if want == "pausa" else 0, c["pausa"])
         if want == "carga" and c.get("despertar") and self.ha is not None:  # el Tesla, por si se durmió en la pausa
             await self.ha.call("switch", "turn_on", {"entity_id": c["despertar"]})
         self.paused = want == "pausa"
@@ -212,7 +224,7 @@ class Charger:
                 self.fixed = True
         want, self.reason = desired(now, self.plugged, self.auto, self.forced, self.plan, float(c["margen_min"]))
         if want and want != self.sent:
-            if (want == "pausa") == self.paused:
+            if (want == "pausa") == self.paused and not (want == "carga" and self.locked):
                 self.sent = want  # ya está así: no hace falta orden
             else:
                 await self._send(c, want)
@@ -256,7 +268,7 @@ class Charger:
         if not c:
             return None
         return {"nombre": c["nombre"], "automatico": self.auto, "cargar_ya": self.forced, "enchufado": self.plugged,
-                "en_pausa": self.paused, "estado": self.reason, "plan": self.plan, "error": self.status["error"],
+                "en_pausa": self.paused, "bloqueado": self.locked, "estado": self.reason, "plan": self.plan, "error": self.status["error"],
                 "via": self.status["via"]}
 
     def health(self) -> dict:

@@ -9,8 +9,11 @@ cargador fuera del tramo y lo reanuda al empezar. Código en `app/cargador.py`.
    Home Assistant por dentro.
    - `GET http://192.168.1.227/RealTimeData` → `ChargeState` (0 sin coche, 1 conectado, 2 cargando) y `Paused`.
    - `GET http://192.168.1.227/write/Paused=1` pausa; `Paused=0` reanuda.
+   - Si está bloqueado (`Locked: 1`, «Bloquear EVSE»), no carga aunque no esté en pausa: al reanudar, el panel
+     también lo desbloquea con `/write/Locked=0`. Para esperar solo pausa: nunca lo bloquea.
 2. **Respaldo por Home Assistant** (`cargador.pausa`): si el Trydan no contesta, el interruptor «Pausar sesión» de la
-   integración V2C. Sale un aviso («El Trydan no contesta en la red…»).
+   integración V2C (y, si está bloqueado, apaga «Bloquear EVSE», `cargador.bloqueo`). Sale un aviso («El Trydan no
+   contesta en la red…»).
 
 La batería y el límite de carga del Tesla siguen viniendo de Home Assistant: sin ellos, el tramo es de 4 h fijas.
 La IP tiene que estar fija (reserva DHCP en el router).
@@ -49,6 +52,7 @@ cargador:
   ip: 192.168.1.227                             # directo (API local del Trydan)
   pausa: switch.evse_192_168_1_227_pausar_sesion        # respaldo: «Pausar sesión» de la integración V2C, encendido = en pausa
   conectado: binary_sensor.evse_192_168_1_227_conectado # respaldo; sin él, coche.entidades.enchufado
+  bloqueo: switch.evse_192_168_1_227_bloquear_evse      # respaldo: «Bloquear EVSE»
   margen_min: 10
   # despertar: switch.tesla_charge              # opcional
 ```
@@ -61,5 +65,6 @@ Sin `ip` ni `pausa` no hace nada; con solo `ip`, no hay respaldo. Los nombres de
 |---|---|
 | Aviso «El panel no puede programar el cargador» | Ni el Trydan ni Home Assistant contestan. Mira `/api/salud` → `cargador`. |
 | Aviso «El Trydan no contesta en la red» | El Trydan cambió de IP o se quedó sin wifi. Funciona por HA mientras tanto. Prueba `curl http://192.168.1.227/RealTimeData` desde ZimaOS. |
+| Pone «bloqueado» en «Mejores horas» | «Bloquear EVSE» activado (desde la app de V2C o HA) | El panel lo desbloquea al empezar el tramo o con «Cargar ya». En «Manual» no lo toca. |
 | Se reanuda pero el Tesla no carga | El coche se durmió durante la pausa: configura `despertar` con el interruptor de carga del Tesla. |
 | Pone «Sin datos del cargador» | El sensor `conectado` (o el del coche) está `unavailable`. |

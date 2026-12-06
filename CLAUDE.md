@@ -24,7 +24,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Coche:** solo el Tesla.
 - **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
   tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
-  192.168.1.227, `/write/Paused=1|0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
+  192.168.1.227, `/write/Paused=1|0`; si está bloqueado, al reanudar también `/write/Locked=0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
   HA (`cargador.pausa`). Única excepción a que todo pase por HA. El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
   cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. Botones «Cargar ya» y
   «Manual» en «Mejores horas».
