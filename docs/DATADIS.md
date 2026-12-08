@@ -6,15 +6,40 @@ privada (la misma cuenta con la que se entra en la web).
 
 | Qué | De dónde |
 |---|---|
-| kWh de este mes y del anterior, y su reparto por periodos (valle, llano, punta) | Consumo horario del contador |
+| kWh del periodo en curso y del anterior, y su reparto por periodos (valle, llano, punta) | Consumo horario del contador |
 | € de la energía | Cada hora × PVPC de esa hora (REE) × impuesto eléctrico × IVA |
-| Factura estimada del mes (opcional) | La energía llevada al mes entero + los términos fijos de config.yaml, con impuestos |
+| Factura estimada (opcional) | La energía + los términos fijos de config.yaml, con impuestos: la del periodo anterior completa y la del de ahora llevada al cierre |
 | Potencia máxima de cada mes en P1 (punta y llano) y P2 (valle) | Maxímetro del contador |
 | Potencia contratada | Contrato en Datadis, o `datadis.potencia_contratada` de config.yaml (manda) |
 
 **No es tiempo real.** La distribuidora sube las lecturas con uno o dos días de retraso, y a veces un día sale primero
-como *estimado* y se corrige después (la tarjeta dice «con días estimados»). Para lo de ahora están las otras
+como *estimado* y se corrige después (la tarjeta dice «días estimados»). Para lo de ahora están las otras
 tarjetas de Consumo (Shelly y V2C).
+
+## Por meses o por facturas
+
+Sin más, la tarjeta compara **este mes** con el **mes pasado** (meses naturales). Con `datadis.dia_inicio_factura`
+compara la **factura en curso** con la **última factura**, de ese día del mes al anterior del mes siguiente
+(con 25: del 25 de noviembre al 24 de diciembre), para poner las cifras al lado de cada factura.
+
+Datadis no da las fechas de lectura, así que el día es fijo: si la distribuidora lee un día antes o después (la
+factura del 27/11/2026 iba del 26 de octubre al 24 de noviembre), el periodo se desvía ese día. Un 31 en un mes más
+corto es su último día.
+
+Con los términos fijos en config.yaml, cada bloque dice además la factura entera:
+
+- **Última factura: «≈ X € con fijos».** Es la cuenta de la factura con los días que tiene Datadis, para comparar con
+  la de verdad. Con la del 27/11/2026 da 132,78 € frente a 132,83 €: el bono social también paga impuesto eléctrico y
+  aquí va en `otros_eur_dia`, sin él.
+- **Factura en curso: «≈ X € al cierre».** La energía de los días que van, llevada a todo el periodo, más los fijos.
+
+Los términos fijos están en la página 2 de la factura («Desglose») y cambian cada año, normalmente en enero:
+
+| Clave | Qué sumar de la factura |
+|---|---|
+| `termino_potencia_eur_kw_dia.p1` | Peajes potencia P1 + cargos potencia P1 + margen de comercialización fijo (€/kW día) |
+| `termino_potencia_eur_kw_dia.p2` | Peajes potencia P2 + cargos potencia P2 (€/kW día) |
+| `otros_eur_dia` | Bono social (€/día) + alquiler del contador (€/día) |
 
 ## Potencia máxima
 
@@ -38,7 +63,8 @@ en el último año: es lo que hay que mirar antes de **bajar** la potencia contr
    datadis:
      # cups: ES00...                          # solo si la cuenta tiene más de un suministro
      # potencia_contratada: {p1: 4.5, p2: 7}  # kW; si no, la del contrato en Datadis
-     termino_potencia_eur_kw_dia: {p1: 0.0, p2: 0.0}   # de la factura, sin impuestos: activa la factura estimada
+     dia_inicio_factura: 25                     # comparar por facturas y no por meses naturales
+     termino_potencia_eur_kw_dia: {p1: 0.0, p2: 0.0}   # de la factura, sin impuestos: activa la factura estimada (ver arriba)
      otros_eur_dia: 0.0                                # alquiler del contador y bono social, € al día
    ```
 

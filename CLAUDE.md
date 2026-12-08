@@ -66,7 +66,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   `SHELLY_TARIFA_URL`.
 - **Contador de la luz** (app/datadis.py, `docs/DATADIS.md`): en Consumo, la tarjeta «Contador» con lo que mide el
   contador de i-DE según la API privada de Datadis (DATADIS_USUARIO y DATADIS_CLAVE en Portainer): kWh del mes por
-  periodo, € con el PVPC de cada hora e impuestos, factura estimada si están los términos fijos en config.yaml, y la
+  periodo (o por factura con `dia_inicio_factura`), € con el PVPC de cada hora e impuestos, factura estimada si están
+  los términos fijos en config.yaml, y la
   potencia máxima de cada mes en P1 y P2 frente a la contratada. Llega con 1–2 días de retraso; una consulta al día.
   El CUPS no sale del servidor.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al

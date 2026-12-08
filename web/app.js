@@ -1924,11 +1924,18 @@ function renderMeter() {
       `<p class="empty">${m.error ? `Datadis: ${esc(m.error)}` : "Esperando los primeros datos de Datadis…"}</p>`;
     return;
   }
-  const stat = (label, t, extra = "") => `<div class="mt-stat"><span>${label}</span>
-      <b>${t ? kwh1(t.kwh) : "–"}<small> kWh</small></b><em>${t ? eur2(t.eur) : ""}${extra}</em></div>`;
-  const mes = m.mes;
-  const bill = m.factura_mes ? `<div class="mt-stat"><span>Factura del mes</span><b>≈ ${Math.round(m.factura_mes.eur)}<small> €</small></b>
-      <em>${eur2(m.factura_mes.energia)} energía · ${eur2(m.factura_mes.fijos)} fijos</em></div>` : "";
+  // Dos bloques: el periodo en curso y el anterior. Por factura (datadis.dia_inicio_factura) o por meses naturales.
+  // Con los términos fijos en config.yaml, cada uno dice también la factura entera: la anterior, para compararla con
+  // la de verdad; la de ahora, llevada al cierre del periodo con lo que va de consumo.
+  const stat = (label, b) => {
+    const t = b?.total, f = b?.factura;
+    return `<div class="mt-stat"><span>${label}</span>
+      ${m.por_factura && b ? `<small class="mt-dates">${shortDay(b.desde)} – ${shortDay(b.hasta)}</small>` : ""}
+      <b>${t ? kwh1(t.kwh) : "–"}<small> kWh</small></b>
+      <em>${t?.eur != null ? `${eur2(t.eur)} energía` : ""}${t?.estimado ? " · días estimados" : ""}</em>
+      ${f ? `<em class="mt-bill">≈ ${eur2(f.eur)} ${f.completo ? "con fijos" : "al cierre"}</em>` : ""}</div>`;
+  };
+  const mes = m.actual?.total;
   const split = mes && mes.kwh > 0 ? `<div class="mt-split">${["valle", "llano", "punta"].map((p) =>
       `<div style="flex:${mes.periodos[p]};background:${PERIOD_COLOR[p]}"></div>`).join("")}</div>
     <div class="mt-legend">${["valle", "llano", "punta"].map((p) => `<span><i style="background:${PERIOD_COLOR[p]}"></i>${cap(p)} ${Math.round(mes.periodos[p] / mes.kwh * 100)} %</span>`).join("")}</div>` : "";
@@ -1950,7 +1957,7 @@ function renderMeter() {
   };
   const history = (m.potencia || []).slice(1).map((r) => `${monthName(r.mes)}: ${["p1", "p2"].filter((p) => r[p]).map((p) => `${p.toUpperCase()} ${kw2(r[p].kw)}`).join(" · ")}`).join(" — ");
   el.innerHTML = head("🧾", "Contador", "#2E8B7A", pill) + `
-    <div class="mt-stats">${stat("Este mes", mes, mes?.estimado ? " · con días estimados" : "")}${bill || stat("Mes pasado", m.mes_pasado)}</div>
+    <div class="mt-stats">${stat(m.por_factura ? "Factura en curso" : "Este mes", m.actual)}${stat(m.por_factura ? "Última factura" : "Mes pasado", m.anterior)}</div>
     ${split}
     ${last ? `<h3 class="mt-h">Potencia máxima · ${monthName(last.mes).toLowerCase()}</h3>${row("p1", "P1 · punta y llano")}${row("p2", "P2 · valle")}
       ${history ? `<p class="note mt-hist">${history}</p>` : ""}` : ""}

@@ -266,7 +266,7 @@ def meter() -> dict:
     rnd = random.Random(7)
     today = datetime.now(config.zone()).date()
     store = datadis.Store(Path("/nonexistent/datadis.json"))
-    start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    start = datadis.months_back(today, 3)[0]
     d = start
     while d < today - timedelta(days=1):
         valle, llano, punta = rnd.uniform(4, 14), rnd.uniform(2, 5), rnd.uniform(1.5, 4)

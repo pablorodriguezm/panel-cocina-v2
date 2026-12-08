@@ -98,13 +98,16 @@ def test_summary_months_peaks_and_contracted(tmp_path):
                "2026-12": {"p1": {"kw": 3.8, "cuando": "2026-12-01T20:00"}, "p2": {"kw": 6.0, "cuando": "2026-12-02T03:00"}}}
     s.contract = {"p1": 4.5, "p2": 7.0}
     out = datadis.summary(s, date(2026, 12, 3))
-    assert out["mes"]["kwh"] == 20 and out["mes"]["eur"] == 3.0 and out["mes"]["dias"] == 2
-    assert out["mes_pasado"]["kwh"] == 10
+    assert not out["por_factura"]
+    assert out["actual"]["desde"] == "2026-12-01" and out["actual"]["hasta"] == "2026-12-31"
+    t = out["actual"]["total"]
+    assert t["kwh"] == 20 and t["eur"] == 3.0 and t["dias"] == 2
+    assert out["anterior"]["total"]["kwh"] == 10 and out["anterior"]["desde"] == "2026-11-01"
     assert out["hasta"] == "2026-12-02"
     assert out["potencia"][0]["mes"] == "2026-12" and out["potencia"][0]["p1"]["uso"] == round(3.8 / 4.5, 2)
     assert out["potencia"][1]["p1"]["uso"] == round(5.16 / 4.5, 2)  # por encima de la contratada
     assert out["potencia_12m"] == {"p1": 5.16, "p2": 6.0}
-    assert out["factura_mes"] is None  # sin términos fijos en config.yaml
+    assert out["actual"]["factura"] is None  # sin términos fijos en config.yaml
 
 
 def test_contracted_power_from_config_wins(cfg, tmp_path):
@@ -112,6 +115,48 @@ def test_contracted_power_from_config_wins(cfg, tmp_path):
     s = datadis.Store(tmp_path / "d.json")
     s.contract = {"p1": 4.5, "p2": 7.0}
     assert datadis.contracted(s) == {"p1": 5.75, "p2": 7.0}
+
+
+@pytest.mark.parametrize("today, current, previous", [
+    (date(2026, 12, 9), ("2026-11-25", "2026-12-24"), ("2026-10-25", "2026-11-24")),
+    (date(2026, 12, 25), ("2026-12-25", "2027-01-24"), ("2026-11-25", "2026-12-24")),
+    (date(2027, 1, 3), ("2026-12-25", "2027-01-24"), ("2026-11-25", "2026-12-24")),
+])
+def test_billing_periods(today, current, previous):
+    (a, b), (c, d) = datadis.periods(today, 25)
+    assert (a.isoformat(), b.isoformat()) == current and (c.isoformat(), d.isoformat()) == previous
+
+
+def test_billing_day_31_in_short_months():
+    (a, b), (c, d) = datadis.periods(date(2027, 3, 10), 31)
+    assert (a, b) == (date(2027, 2, 28), date(2027, 3, 30))
+    assert (c, d) == (date(2027, 1, 31), date(2027, 2, 27))
+
+
+def test_calendar_months_without_billing_day():
+    (a, b), (c, d) = datadis.periods(date(2026, 3, 15), None)
+    assert (a, b, c, d) == (date(2026, 3, 1), date(2026, 3, 31), date(2026, 2, 1), date(2026, 2, 28))
+
+
+def test_summary_by_billing_period(cfg, tmp_path):
+    write_cfg(cfg, "datadis: {dia_inicio_factura: 25, termino_potencia_eur_kw_dia: {p1: 0.1, p2: 0.01}}\n")
+    s = datadis.Store(tmp_path / "d.json")
+    s.days = {"2026-11-24": day(10), "2026-11-25": day(12), "2026-12-08": day(8)}
+    s.contract = {"p1": 4.5, "p2": 7.0}
+    out = datadis.summary(s, date(2026, 12, 9))
+    assert out["por_factura"]
+    assert out["actual"]["desde"] == "2026-11-25" and out["actual"]["total"]["kwh"] == 20
+    assert out["anterior"]["hasta"] == "2026-11-24" and out["anterior"]["total"]["kwh"] == 10
+    assert out["actual"]["factura"]["completo"] is False  # 2 días de 30: llevada al cierre
+
+
+def test_the_bill_of_27_11_2026_comes_out(cfg):
+    """La factura real: 29 días, 91,56 € de energía sin impuestos y los términos fijos de su página 2 → 132,83 €
+    (5 céntimos menos porque el bono social también paga impuesto eléctrico)."""
+    write_cfg(cfg, "datadis: {termino_potencia_eur_kw_dia: {p1: 0.084432, p2: 0.001988}, otros_eur_dia: 0.051318}\n")
+    energy = 91.56 * calefaccion.electricity_with_taxes(1.0)
+    b = datadis.bill({"eur": energy, "dias": 29, "kwh": 556}, 29, {"p1": 4.5, "p2": 7.0})
+    assert b["completo"] and abs(b["eur"] - 132.83) < 0.10
 
 
 def test_bill_estimate_with_fixed_terms(cfg):

@@ -443,6 +443,8 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .mt-stat b { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .mt-stat b small, .mt-pow b small { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
 .mt-stat em { font-style: normal; color: var(--ink-soft); font-size: 14px; }
+.mt-stat .mt-dates { color: var(--ink-muted); font-size: 13px; margin-top: -1px; }
+.mt-stat .mt-bill { color: var(--ink); font-weight: 600; }
 .mt-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; }
 .mt-legend { display: flex; gap: 14px; font-size: 13px; color: var(--ink-soft); margin: 6px 0 4px; }
 .mt-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
