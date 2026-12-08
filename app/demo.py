@@ -256,3 +256,27 @@ def air_real() -> dict:
     return {"aparato": "Climatización", "hoy": {"kwh": 3.4, "eur": 0.71, "t_media": 9.8, "grados_dia": 8.2, "horas": 3},
             "ayer": {"kwh": 9.2, "eur": 1.85, "t_media": 8.1, "grados_dia": 9.9, "horas": 7},
             "semana": {"kwh": 41.3, "eur": 8.3, "dias": 5}, "kwh_por_grado_dia": 1.12, "dias_calefaccion": 12}
+
+
+def meter() -> dict:
+    """Contador (Datadis) ficticio: lo de este mes y el anterior hasta anteayer, y los picos de potencia."""
+    import random
+    from pathlib import Path
+    from . import datadis
+    rnd = random.Random(7)
+    today = datetime.now(config.zone()).date()
+    store = datadis.Store(Path("/nonexistent/datadis.json"))
+    start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    d = start
+    while d < today - timedelta(days=1):
+        valle, llano, punta = rnd.uniform(4, 14), rnd.uniform(2, 5), rnd.uniform(1.5, 4)
+        kwh = valle + llano + punta
+        store.days[d.isoformat()] = {"kwh": round(kwh, 2), "periodos": {"valle": valle, "llano": llano, "punta": punta},
+                                     "eur": round(kwh * 0.16, 2), "estimado": d >= today - timedelta(days=3), "horas": 24}
+        d += timedelta(days=1)
+    for i, m in enumerate(datadis.months_back(today, 3)):
+        store.power[m.isoformat()[:7]] = {"p1": {"kw": [4.1, 5.16, 3.8][i], "cuando": f"{m.isoformat()[:8]}0{min(i + 2, 5)}T20:15"},
+                                          "p2": {"kw": [6.6, 6.9, 5.4][i], "cuando": f"{m.isoformat()[:8]}0{min(i + 1, 4)}T02:30"}}
+    store.contract = {"p1": 4.5, "p2": 7.0}
+    store.updated = datetime.now(config.zone()).replace(hour=8, minute=2).isoformat(timespec="seconds")
+    return {**datadis.summary(store, today), "error": None}

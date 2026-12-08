@@ -50,3 +50,11 @@ Trydan fuera del tramo del coche y lo reanuda al empezar (`docs/CARGADOR.md`). H
 API local (así no depende de que Home Assistant esté en pie) y, si no contesta, por el interruptor «Pausar sesión»
 de la integración V2C de HA. Es una excepción a «HA es el pegamento»: el cargador está en la misma red y su API no
 pide clave. Pausar y reanudar, y no el temporizador del Trydan: el horario cambia cada día. Lavavajillas y lavadora siguen siendo solo consejo.
+
+## Contador de la luz: Datadis, no tiempo real
+
+Desde diciembre de 2026 la vista Consumo enseña también lo que mide el contador de la distribuidora, de la API
+privada de Datadis (`docs/DATADIS.md`): kWh por día y periodo, € de la energía con el PVPC de cada hora y el
+maxímetro de P1 y P2 frente a la potencia contratada. Llega con uno o dos días de retraso, así que no sustituye al
+Shelly ni al V2C para lo de ahora: es la referencia de lo que se factura. Habla directo con Datadis (no hay
+integración de HA que dé el maxímetro), una vez al día y guardando lo bajado, porque Datadis limita las consultas.

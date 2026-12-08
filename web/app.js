@@ -1853,6 +1853,7 @@ function renderHouse() {
 const watts = (w) => w == null ? "–" : w >= 1000 ? `${(w / 1000).toLocaleString(ES, { maximumFractionDigits: 2 })} kW` : `${Math.round(w)} W`;
 
 function renderConsumption() {
+  renderMeter();
   const block = state.power;
   const c = block?.data;
   if (!c) {
@@ -1897,7 +1898,63 @@ function renderConsumption() {
 async function loadConsumption() {
   try { state.power = await getJSON("/api/consumo"); }
   catch (e) { console.warn(e); }
+  // El contador (Datadis) cambia una vez al día: basta con pedirlo cada 10 minutos
+  if (!state.meterAt || Date.now() - state.meterAt > 600_000) {
+    try { state.meter = (await getJSON("/api/contador")).data; state.meterAt = Date.now(); }
+    catch (e) { console.warn(e); }
+  }
   if (state.view === "consumo") renderConsumption();
+}
+
+// Lo que mide el contador según Datadis: kWh y € del mes por periodo y potencias máximas frente a la contratada
+const PERIOD_COLOR = { valle: "var(--green)", llano: "var(--amber)", punta: "var(--red)" };
+const kwh1 = (v) => v == null ? "–" : v.toLocaleString(ES, { maximumFractionDigits: v >= 100 ? 0 : 1 });
+const eur2 = (v) => v == null ? "" : `${v.toLocaleString(ES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const kw2 = (v) => v == null ? "–" : v.toLocaleString(ES, { maximumFractionDigits: 2 });
+
+function renderMeter() {
+  const m = state.meter, el = $("meter");
+  el.hidden = !m;
+  if (!m) return;
+  const shortDay = (iso) => new Date(iso + "T12:00").toLocaleDateString(ES, { day: "numeric", month: "short" }).replace(".", "");
+  const monthName = (ym) => cap(new Date(ym + "-15T12:00").toLocaleDateString(ES, { month: "long" }));
+  const pill = m.hasta ? `<span class="pill" style="--tint:#2E8B7A">hasta el ${shortDay(m.hasta)}</span>` : "";
+  if (!m.hasta) {
+    el.innerHTML = head("🧾", "Contador", "#2E8B7A", pill) +
+      `<p class="empty">${m.error ? `Datadis: ${esc(m.error)}` : "Esperando los primeros datos de Datadis…"}</p>`;
+    return;
+  }
+  const stat = (label, t, extra = "") => `<div class="mt-stat"><span>${label}</span>
+      <b>${t ? kwh1(t.kwh) : "–"}<small> kWh</small></b><em>${t ? eur2(t.eur) : ""}${extra}</em></div>`;
+  const mes = m.mes;
+  const bill = m.factura_mes ? `<div class="mt-stat"><span>Factura del mes</span><b>≈ ${Math.round(m.factura_mes.eur)}<small> €</small></b>
+      <em>${eur2(m.factura_mes.energia)} energía · ${eur2(m.factura_mes.fijos)} fijos</em></div>` : "";
+  const split = mes && mes.kwh > 0 ? `<div class="mt-split">${["valle", "llano", "punta"].map((p) =>
+      `<div style="flex:${mes.periodos[p]};background:${PERIOD_COLOR[p]}"></div>`).join("")}</div>
+    <div class="mt-legend">${["valle", "llano", "punta"].map((p) => `<span><i style="background:${PERIOD_COLOR[p]}"></i>${cap(p)} ${Math.round(mes.periodos[p] / mes.kwh * 100)} %</span>`).join("")}</div>` : "";
+
+  // Potencia máxima: la del último mes con datos, P1 (punta y llano) y P2 (valle), sobre la contratada
+  const last = (m.potencia || [])[0];
+  const row = (p, label) => {
+    const v = last?.[p];
+    if (!v) return "";
+    const lim = v.contratada, use = lim ? v.kw / lim : null;
+    const color = use == null ? "var(--ink-muted)" : use > 1 ? "var(--red)" : use > 0.9 ? "var(--amber)" : "var(--green)";
+    const scale = Math.max(v.kw, (lim || v.kw) * 1.25);
+    const when = new Date(v.cuando);
+    return `<div class="mt-pow">
+      <div class="dev-top"><span>${label}</span><b style="color:${color}">${kw2(v.kw)} kW${lim ? `<small> de ${kw2(lim)}</small>` : ""}</b></div>
+      <div class="mt-bar"><div style="width:${Math.min(100, v.kw / scale * 100)}%;background:${color}"></div>
+        ${lim ? `<i style="left:${lim / scale * 100}%" title="Contratada"></i>` : ""}</div>
+      <p class="note">${when.toLocaleDateString(ES, { day: "numeric", month: "short" }).replace(".", "")} a las ${hm(when)}${use != null && use > 1 ? ` · ${Math.round((use - 1) * 100)} % por encima de la contratada` : ""}</p></div>`;
+  };
+  const history = (m.potencia || []).slice(1).map((r) => `${monthName(r.mes)}: ${["p1", "p2"].filter((p) => r[p]).map((p) => `${p.toUpperCase()} ${kw2(r[p].kw)}`).join(" · ")}`).join(" — ");
+  el.innerHTML = head("🧾", "Contador", "#2E8B7A", pill) + `
+    <div class="mt-stats">${stat("Este mes", mes, mes?.estimado ? " · con días estimados" : "")}${bill || stat("Mes pasado", m.mes_pasado)}</div>
+    ${split}
+    ${last ? `<h3 class="mt-h">Potencia máxima · ${monthName(last.mes).toLowerCase()}</h3>${row("p1", "P1 · punta y llano")}${row("p2", "P2 · valle")}
+      ${history ? `<p class="note mt-hist">${history}</p>` : ""}` : ""}
+    ${m.error ? `<p class="stale">Datadis: ${esc(m.error)}</p>` : ""}`;
 }
 
 // ---------- Tareas: Recordatorios ----------

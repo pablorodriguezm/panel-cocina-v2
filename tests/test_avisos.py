@@ -77,3 +77,13 @@ def test_entidades_del_coche_que_no_existen():
     out = avisos.build(datetime(2026, 12, 8, 23), sources={}, extra={}, lists=[], shelly={},
                        car={"no_existen": ["sensor.tesla_battery_level"]})
     assert any(a["id"] == "coche:entidades" and "sensor.tesla_battery_level" in a["texto"] for a in out)
+
+
+def test_meter_alert_only_after_two_days_without_data():
+    now = datetime(2026, 12, 8, 10, tzinfo=config.zone())
+    meter = {"configurado": True, "error": "Datadis: demasiadas consultas", "actualizado": "2026-12-07T08:00:00+01:00"}
+    assert not [a for a in build(now, meter=meter) if a["id"] == "datadis"]
+    old = {**meter, "actualizado": "2026-12-05T08:00:00+01:00"}
+    assert [a for a in build(now, meter=old) if a["id"] == "datadis"]
+    assert [a for a in build(now, meter={**meter, "actualizado": None}) if a["id"] == "datadis"]
+    assert not [a for a in build(now, meter={**old, "configurado": False}) if a["id"] == "datadis"]

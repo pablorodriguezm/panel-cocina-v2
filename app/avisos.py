@@ -5,18 +5,20 @@ Cada aviso es {"id", "texto"}. Salen en un botón de la barra que solo aparece c
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import calefaccion, calendarios, config
 
 NOMBRES = {"weather": "el tiempo", "prices": "el precio de la luz", "calendar": "el calendario"}
 LISTA_SIN_LLEGAR_S = 24 * 3600
 IPTV_CADUCA_DIAS = 10
+DATADIS_DIAS = 2   # sin datos del contador más de esto, sale en Avisos
 
 
 def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], lists: list[dict], shelly: dict,
           backups: dict | None = None, iptv: dict | None = None, kitchen: dict | None = None,
-          podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None) -> list[dict]:
+          podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None,
+          meter: dict | None = None) -> list[dict]:
     """`sources`: bloques de caché por clave; `extra`: fuentes de los calendarios extra; `lists`: las de
     Recordatorios; `shelly`: el estado del envío de la tarifa; `iptv`: el de «Mi lista» de la pestaña TV."""
     out = []
@@ -51,6 +53,10 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
     elif charger and charger.get("configurado") and charger.get("error_directo"):
         out.append({"id": "cargador:directo", "texto": f"El Trydan no contesta en la red ({charger['error_directo'].splitlines()[0]}): "
                                                        "se programa por Home Assistant."})
+    if meter and meter.get("configurado") and meter.get("error"):
+        last = meter.get("actualizado")
+        if not last or now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo) > timedelta(days=DATADIS_DIAS):
+            out.append({"id": "datadis", "texto": f"No llegan los datos del contador (Datadis): {meter['error'].splitlines()[0]}"})
     if kitchen:
         if kitchen.get("error_sensor"):
             out.append({"id": "cocina:sensor", "texto": f"Sin el sensor de la cocina, no hay aviso de fogón olvidado: "

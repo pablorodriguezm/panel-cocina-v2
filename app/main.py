@@ -46,7 +46,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, iptv, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
+from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -124,7 +124,12 @@ async def lifespan(_: FastAPI):
     if DEMO:
         state["charger"].plugged, state["charger"].paused = True, True
     charger_task = asyncio.create_task(state["charger"].run())
+    # Lo que mide el contador (Datadis): una vez al día, solo con DATADIS_USUARIO y DATADIS_CLAVE
+    state["datadis"] = datadis.Datadis(None if DEMO else client)
+    datadis_task = asyncio.create_task(state["datadis"].run()) if state["datadis"].configured() and not DEMO else None
     yield
+    if datadis_task:
+        datadis_task.cancel()
     charger_task.cancel()
     kitchen_task.cancel()
     if task:
@@ -203,6 +208,7 @@ async def _alerts() -> list[dict]:
                         shelly=state["shelly"].status, backups=state["backups"].status(),
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
                         podcasts=state["podcasts"].status(), charger=state["charger"].health(),
+                        meter=state["datadis"].health(),
                         car=(await state["car"].get())["data"])
 
 
@@ -229,6 +235,12 @@ async def home_house_history():
 @app.get("/api/consumo")
 async def home_consumption():
     return await state["consumption"].get()
+
+
+@app.get("/api/contador")
+async def meter():
+    """Lo que mide el contador según Datadis: consumo por día y periodo, € y potencias máximas."""
+    return {"data": demo.meter() if DEMO else state["datadis"].view()}
 
 
 @app.post("/api/casa/{action}")
@@ -283,6 +295,7 @@ async def health():
     out["tv_mi_lista"] = state["iptv"].status()
     out["cocina"] = state["kitchen"].health()
     out["cargador"] = state["charger"].health()
+    out["datadis"] = state["datadis"].health()
     car = (await state["car"].get())["data"] or {}
     out["coche_datos"] = {k: car.get(k) for k in ("bateria", "limite_carga", "enchufado", "en_casa", "ubicacion", "no_existen")}
     out["podcasts"] = state["podcasts"].status()

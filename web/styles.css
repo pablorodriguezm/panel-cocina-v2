@@ -436,6 +436,25 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .dbar { height: 8px; border-radius: 999px; background: var(--highlight); overflow: hidden; }
 .dbar div { height: 100%; border-radius: 999px; background: #8E5BC8; }
 .dev.na { opacity: .5; }
+.consumo > .col { min-height: 0; }
+.mt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 10px; }
+.mt-stat { display: flex; flex-direction: column; gap: 1px; }
+.mt-stat span { color: var(--ink-soft); font-size: 14px; }
+.mt-stat b { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mt-stat b small, .mt-pow b small { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
+.mt-stat em { font-style: normal; color: var(--ink-soft); font-size: 14px; }
+.mt-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; }
+.mt-legend { display: flex; gap: 14px; font-size: 13px; color: var(--ink-soft); margin: 6px 0 4px; }
+.mt-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.mt-h { font-size: 15px; font-weight: 600; margin: 12px 0 2px; }
+.mt-pow { padding: 6px 0 2px; }
+.mt-pow .dev-top { margin-bottom: 5px; }
+.mt-pow .note { font-size: 13px; margin: 3px 0 0; }
+.mt-hist { font-size: 13px; margin: 8px 0 0; }
+#meter .stale { margin: 6px 0 0; }
+.mt-bar { position: relative; height: 8px; border-radius: 999px; background: var(--highlight); }
+.mt-bar div { height: 100%; border-radius: 999px; }
+.mt-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 
 /* --- TV --- */
 .tv { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--gap); }
