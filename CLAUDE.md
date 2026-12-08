@@ -64,6 +64,11 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Tarifa en vivo de Shelly** (app/shelly.py, `docs/SHELLY.md`): cada hora el panel manda el PVPC de esa hora
   (con impuestos) a Shelly Cloud, para que la app de Shelly calcule los costes con el precio real. Solo con
   `SHELLY_TARIFA_URL`.
+- **Contador de la luz** (app/datadis.py, `docs/DATADIS.md`): en Consumo, la tarjeta «Contador» con lo que mide el
+  contador de i-DE según la API privada de Datadis (DATADIS_USUARIO y DATADIS_CLAVE en Portainer): kWh del mes por
+  periodo, € con el PVPC de cada hora e impuestos, factura estimada si están los términos fijos en config.yaml, y la
+  potencia máxima de cada mes en P1 y P2 frente a la contratada. Llega con 1–2 días de retraso; una consulta al día.
+  El CUPS no sale del servidor.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al
   Synology (SMB, carpeta `copias-zimaos`) los volcados de todas las bases PostgreSQL, `/DATA/AppData` y los volúmenes
   de Docker, sin las fotos de Immich. Avisa al panel al terminar (`POST /api/copias/ok`); si falta día y medio, sale
@@ -103,7 +108,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.
