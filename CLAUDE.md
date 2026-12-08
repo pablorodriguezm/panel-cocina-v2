@@ -48,6 +48,9 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   tocándolo. Solo se enseña en el panel (Hoy, Calendario y Tareas), no se escribe en el calendario de Apple. Sus
   ingredientes de la semana se pasan a la Compra tocándolos; el Atajo los recoge (`POST /api/recordatorios/recoger`)
   y los añade a Recordatorios.
+- **Tachar la compra** (app/reminders.py, `Marks`): en Tareas se toca algo de la Compra para tacharlo. Se queda
+  tachado hasta que el Atajo lo recoge (`completar` en `/api/recordatorios/recoger`), lo completa en Recordatorios y
+  envía la lista sin ello; si sigue viniendo, vuelve a pendiente. Lo del menú aún sin recoger se quita sin más.
 - **Cocina** (app/cocina.py, `docs/COCINA.md`): temporizadores en el servidor (botón ⏲️, también sobre el bloqueo) y
   aviso de fogón u horno olvidado con el circuito «Cocina» del Shelly: encendido con más de 150 W de media en 10 min;
   aviso a la 1 h, fuerte a las 2 h, y de 0:00 a 6:00 fuerte a los 15 min; con un temporizador en marcha no avisa.
@@ -121,8 +124,6 @@ del tema con la API de Outline (`documents.search` para encontrarla, `documents.
 
 ## Pendiente
 
-- Tachar cosas de la compra desde la tablet (el Atajo las completaría en Recordatorios, como ya recoge lo que se
-  pasa desde el menú): sin decidir.
 - Foto en los avatares y fotos del Synology en la pantalla de bloqueo.
 - Horario de pantalla y brillo con Fully Kiosk.
 - Más cosas por persona.

@@ -1,6 +1,7 @@
 # Recordatorios de Apple: compra y tareas
 
-La lista de la compra y las tareas se siguen gestionando en **Recordatorios**, como siempre. El panel solo las enseña.
+La lista de la compra y las tareas se siguen gestionando en **Recordatorios**, como siempre. El panel las enseña y,
+en la Compra, deja tachar lo comprado (ver «Lo que se tacha en la tablet»).
 
 ## Por qué hace falta un Atajo
 
@@ -52,8 +53,33 @@ Cuando el Atajo envía la lista de la Compra, lo que ya viene dentro deja de sal
 es de Recordatorios. Lo que no viene es que el Atajo no llegó a añadirlo: vuelve a quedar pendiente y se recoge en
 la siguiente vuelta. Mientras esté pendiente, tocarlo otra vez en la tablet lo quita.
 
+### Lo que se tacha en la tablet
+
+En Tareas, cada cosa de la Compra tiene un círculo: tocarla la tacha («comprado»). No desaparece al momento: se
+queda tachada y al final de la lista (y ya no cuenta en Hoy) hasta que el Atajo la completa en Recordatorios. Se
+desmarca tocándola otra vez, mientras el Atajo no la haya recogido. Lo que vino del menú y el Atajo aún no ha
+recogido se quita sin más, porque todavía no está en Recordatorios.
+
+La misma llamada a `/api/recordatorios/recoger` devuelve también `completar` (lista) y `texto_completar` (una por
+línea). Añade al Atajo, justo después de la repetición anterior y antes de «Buscar recordatorios»:
+
+1. **Obtener valor de diccionario** → *Valor* de **completar** en *Contenido de URL* (el de la recogida).
+2. **Repetir con cada** elemento de *Valor de diccionario*:
+   - **Buscar recordatorios** → *Lista* es **Compra**, *Título* es *Elemento de repetición*, *Está completado* es
+     **falso**.
+   - **Editar recordatorio** (según la versión de iOS, «Ajustar recordatorio» o «Establecer detalle de
+     recordatorio») → *Está completado* activado, sobre *Recordatorios* de la búsqueda. Si tu iOS no tiene esa
+     opción, **Eliminar recordatorios** también vale.
+3. Fin de la repetición.
+
+Al enviar después la lista, lo tachado que ya no viene se olvida. Si sigue viniendo, el Atajo no lo completó (por
+ejemplo, el título cambió en el iPhone): vuelve a pendiente y se intenta en la siguiente vuelta. Si alguien lo
+completa a mano en el iPhone, también se olvida. Con un Atajo que aún no tenga estas acciones, lo tachado se queda
+tachado en la tablet hasta que alguien lo complete en Recordatorios.
+
 Si algo no llega, abre `http://<ip-de-zimaos>:8090/api/salud` en el navegador. En `menu_a_la_compra` se ve lo
-pendiente, cuándo recogió el Atajo por última vez y, en `sin_llegar`, lo que el Atajo recogió pero no añadió.
+pendiente, cuándo recogió el Atajo por última vez y, en `sin_llegar`, lo que el Atajo recogió pero no añadió. En
+`compra_marcados`, lo tachado pendiente, lo ya recogido y, en `sin_completar`, lo que el Atajo recogió pero no completó.
 
 ## 3. Que se envíe solo
 
@@ -73,7 +99,5 @@ Recordatorios en el iPhone y ciérralo para forzar un envío.
 
 ## Más adelante
 
-- Marcar como comprado desde la tablet: igual que lo pasado desde el menú, el panel apuntaría lo marcado y el
-  Atajo lo completaría en Recordatorios antes de leer la lista.
 - Fechas y notas: con un bloque **Repetir con cada** que arme un diccionario `{titulo, notas, vence}` por recordatorio,
   el panel ya las acepta (`items` como lista de diccionarios).

@@ -143,12 +143,30 @@ def test_endpoints_move_an_ingredient_and_the_shortcut_collects_it(client):
 
     assert client.post("/api/recordatorios/recoger").status_code == 401
     got = client.post("/api/recordatorios/recoger", headers={"X-Panel-Token": "abc"}).json()
-    assert got == {"lista": "Compra", "items": [item["recordatorio"]], "texto": item["recordatorio"]}
+    assert got == {"lista": "Compra", "items": [item["recordatorio"]], "texto": item["recordatorio"],
+                   "completar": [], "texto_completar": ""}
     client.post("/api/recordatorios", headers={"X-Panel-Token": "abc"},
                 json={"lista": "Compra", "items": item["recordatorio"]})
     compra = client.get("/api/hogar").json()["recordatorios"]["data"][0]
     assert [i["titulo"] for i in compra["items"]] == [item["recordatorio"]]  # sin duplicar
     assert "panel" not in compra["items"][0]
+
+
+def test_marking_a_moved_ingredient_as_bought(client):
+    week = client.get("/api/menu?semana=0").json()
+    first, second = week["compra"][0]["items"][:2]
+    for it in (first, second):
+        client.post("/api/menu/compra", json={"semana": 0, "clave": it["clave"]})
+    # Aún sin recoger: se quita de lo pasado y no hay nada que completar en Recordatorios
+    client.post("/api/recordatorios/marcar", json={"titulo": first["recordatorio"]})
+    compra = client.get("/api/hogar").json()["recordatorios"]["data"][0]
+    assert [i["titulo"] for i in compra["items"]] == [second["recordatorio"]]
+    tok = {"X-Panel-Token": "abc"}
+    got = client.post("/api/recordatorios/recoger", headers=tok).json()
+    assert got["items"] == [second["recordatorio"]] and got["completar"] == []
+    # Ya recogido (estará en Recordatorios): queda marcado para completarlo allí
+    client.post("/api/recordatorios/marcar", json={"titulo": second["recordatorio"]})
+    assert client.post("/api/recordatorios/recoger", headers=tok).json()["completar"] == [second["recordatorio"]]
 
 
 def test_bad_requests(client):
