@@ -84,5 +84,6 @@ Sin `ip` ni `pausa` no hace nada; con solo `ip`, no hay respaldo. Los nombres de
 | Aviso «El Trydan no contesta en la red» | El Trydan cambió de IP o se quedó sin wifi. Funciona por HA mientras tanto. Prueba `curl http://192.168.1.227/RealTimeData` desde ZimaOS. |
 | Pone «bloqueado» en «Mejores horas» | «Bloquear EVSE» activado (desde la app de V2C o HA) | El panel lo desbloquea al empezar el tramo o con «Cargar ya». En «Manual» no lo toca. |
 | «No consta que sea el Tesla» con el Tesla enchufado | El `device_tracker` no está en `home` (zona de casa en HA demasiado pequeña) o el sensor del cable del Tesla no ha cambiado aún | Revisar las dos entidades en HA; el coche refresca cada 2 min. «Cargar ya» mientras tanto. |
+| El panel no sabe la batería del Tesla y calcula 4 h fijas | `coche:` o `entidades:` repetido en `config.yaml` (solo vale el último bloque) o entidades con otro nombre | Sale en Avisos; `/api/salud` → `coche_datos` dice qué llega y qué no existe |
 | Se reanuda pero el Tesla no carga | El coche se durmió durante la pausa: configura `despertar` con el interruptor de carga del Tesla. |
 | Pone «Sin datos del cargador» | El sensor `conectado` (o el del coche) está `unavailable`. |

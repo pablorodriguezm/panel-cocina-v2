@@ -202,7 +202,8 @@ async def _alerts() -> list[dict]:
                         lists=state["reminders"].view(config.reminder_lists()),
                         shelly=state["shelly"].status, backups=state["backups"].status(),
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
-                        podcasts=state["podcasts"].status(), charger=state["charger"].health())
+                        podcasts=state["podcasts"].status(), charger=state["charger"].health(),
+                        car=(await state["car"].get())["data"])
 
 
 @app.get("/api/usuario/{user_id}")
@@ -282,6 +283,8 @@ async def health():
     out["tv_mi_lista"] = state["iptv"].status()
     out["cocina"] = state["kitchen"].health()
     out["cargador"] = state["charger"].health()
+    car = (await state["car"].get())["data"] or {}
+    out["coche_datos"] = {k: car.get(k) for k in ("bateria", "limite_carga", "enchufado", "en_casa", "ubicacion", "no_existen")}
     out["podcasts"] = state["podcasts"].status()
     out["avisos"] = await _alerts()
     return out

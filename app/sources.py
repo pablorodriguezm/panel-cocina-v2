@@ -162,6 +162,9 @@ async def car(ha: HomeAssistant) -> dict | None:
         # En casa: el device_tracker del coche en «home». None si no hay entidad o no da dato (coche dormido, sin red)
         "en_casa": _home(get("ubicacion")) if ent.get("ubicacion") else None,
         "ubicacion": (get("ubicacion") or {}).get("state") if ent.get("ubicacion") else None,
+        # Entidades de config.yaml que Home Assistant no conoce (nombre mal escrito o de otra integración). Las que
+        # existen pero están «unavailable» no cuentan: el Tesla dormido las deja así un rato.
+        "no_existen": [e for e in wanted if st.get(e) is None],
         "ruedas": ruedas or None,
         "ruedas_unidad": "bar",
         "actualizado": (get("bateria") or {}).get("last_changed"),

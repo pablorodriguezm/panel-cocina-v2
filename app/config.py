@@ -10,6 +10,24 @@ import yaml
 
 CONFIG_PATH = Path(os.environ.get("PANEL_CONFIG", "/config/config.yaml"))
 
+# Claves repetidas en config.yaml («coche:» dos veces…): YAML se queda con la última sin decir nada y se pierde lo de
+# la primera. Se anotan al leer para avisar en el panel (app/avisos.py).
+duplicates: list[str] = []
+
+
+class _Loader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        seen: dict = {}
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                if key in seen:
+                    duplicates.append(f"«{key}» (líneas {seen[key] + 1} y {key_node.start_mark.line + 1})")
+                seen[key] = key_node.start_mark.line
+            except TypeError:  # clave no hashable: que lo diga el constructor de siempre
+                pass
+        return super().construct_mapping(node, deep)
+
 # potencia_kw: la que puede tirar el cargador en cada periodo de la 2.0TD (en valle hay más potencia contratada).
 # kwh: lo que gasta un ciclo. Con cualquiera de los dos, «Mejores horas» dice lo que costaría el tramo.
 DEFAULT_RECOMMENDATIONS = [
@@ -22,8 +40,9 @@ DEFAULT_RECOMMENDATIONS = [
 
 @lru_cache
 def load() -> dict:
+    duplicates.clear()
     with CONFIG_PATH.open(encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
+        cfg = yaml.load(f, Loader=_Loader) or {}
     cfg.setdefault("ubicacion", {})
     cfg["ubicacion"].setdefault("zona", "Europe/Madrid")
     cfg.setdefault("usuarios", [])
