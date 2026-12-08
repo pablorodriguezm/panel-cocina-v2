@@ -459,11 +459,20 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .tv-media { position: relative; flex: 1; min-height: 0; }
 .tv-media video, .tv-media iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .tv-mini-bar { display: none; }
-.tv-player.mini { left: 18px; bottom: 18px; width: 360px; height: calc(360px * 9 / 16 + 36px); z-index: 7;
+/* padding 0: si no, le llega el relleno de las tarjetas .mini y sale un marco negro. z-index 9: por encima del
+   botón ⏲️ (8), que si no tapa la ✕ al dejarla en esa esquina; por debajo de los avisos y las ventanas */
+.tv-player.mini { left: 18px; bottom: 18px; width: 360px; height: calc(360px * 9 / 16 + 36px); z-index: 9; padding: 0;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 .tv-player.mini .tv-mini-bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px; background: #1d1915; color: #fff; }
 .tv-mini-bar span { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-mini-bar button { width: 30px; height: 28px; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 15px; }
+/* En pequeño se mueve arrastrando la barra y cambia de tamaño desde la esquina de abajo a la derecha */
+.tv-player.mini .tv-mini-bar { cursor: grab; touch-action: none; user-select: none; }
+.tv-resize { display: grid; place-items: center; width: 30px; height: 28px; border-radius: 8px; flex: none; font-size: 16px;
+  background: rgba(255, 255, 255, .12); color: #fff; touch-action: none; cursor: nwse-resize; user-select: none; }
+.tv-player.moving { box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.tv-player.moving .tv-mini-bar { cursor: grabbing; }
+.tv-player.moving .tv-media { pointer-events: none; }  /* que el vídeo o el iframe no se queden con el dedo */
 
 /* Podcasts */
 .pod-back { color: #3F7FD9; font-weight: 600; font-size: 14px; padding: 4px 0 6px; text-align: left; }
