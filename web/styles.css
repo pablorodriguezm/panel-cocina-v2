@@ -467,7 +467,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .tv-mini-bar span { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-mini-bar button { width: 30px; height: 28px; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 15px; }
 /* En pequeño se mueve arrastrando la barra y cambia de tamaño desde la esquina de abajo a la derecha */
-.tv-player.mini .tv-mini-bar { cursor: grab; touch-action: none; user-select: none; }
+.tv-player.mini .tv-mini-bar { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .tv-resize { display: grid; place-items: center; width: 30px; height: 28px; border-radius: 8px; flex: none; font-size: 16px;
   background: rgba(255, 255, 255, .12); color: #fff; touch-action: none; cursor: nwse-resize; user-select: none; }
 .tv-player.moving { box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
