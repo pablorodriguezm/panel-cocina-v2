@@ -113,10 +113,14 @@ async def lifespan(_: FastAPI):
     kitchen_task = asyncio.create_task(state["kitchen"].run())
     # Cargador del coche: lo pausa y lo reanuda según el tramo del coche de «Mejores horas» (cada 30 s), directo al
     # Trydan y, si no contesta, por Home Assistant
+    async def _car_data():
+        return (await state["car"].get())["data"]
+
     async def _car_rec():
         luz = _energy_view(await state["prices"].get(), (await state["car"].get())["data"])
         return next((r for r in (luz["data"] or {}).get("recommendations", []) if r["id"] == "coche"), None)
-    state["charger"] = cargador.Charger(None if DEMO else ha, _car_rec, client=None if DEMO else client)
+    state["charger"] = cargador.Charger(None if DEMO else ha, _car_rec, client=None if DEMO else client,
+                                        car=_car_data)
     if DEMO:
         state["charger"].plugged, state["charger"].paused = True, True
     charger_task = asyncio.create_task(state["charger"].run())

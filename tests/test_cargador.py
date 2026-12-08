@@ -280,3 +280,92 @@ def test_bloqueado_de_respaldo_por_home_assistant(tmp_path, cfg):
     ch, _, _ = make(tmp_path, ha, "2026-12-04T03:10", rec())
     run(ch.step())
     assert ha.calls[:2] == [("switch", "turn_off", "switch.evse_bloquear"), ("switch", "turn_off", PAUSA)]
+
+
+def tesla_cfg(cfg):
+    cfg.write_text("ubicacion: {latitud: 0, longitud: 0, zona: Europe/Madrid}\n"
+                   "coche: {entidades: {enchufado: binary_sensor.tesla_cable, ubicacion: device_tracker.tesla}}\n"
+                   f"cargador: {{pausa: {PAUSA}, conectado: {CONECTADO}}}\n", encoding="utf-8")
+    config.load.cache_clear()
+
+
+def with_car(ch, car):
+    holder = {"car": car}
+
+    async def get():
+        return holder["car"]
+    ch.car = get
+    return holder
+
+
+def test_otro_coche_no_lo_toca(tmp_path, cfg):
+    tesla_cfg(cfg)
+    ha = FakeHA()
+    ch, clock, _ = make(tmp_path, ha, "2026-12-03T21:00", rec())
+    with_car(ch, {"en_casa": False, "enchufado": False})  # el Tesla fuera: lo enchufado es otro coche
+    run(ch.step())
+    clock.t = datetime.fromisoformat("2026-12-04T03:10")
+    run(ch.step())
+    assert ha.calls == [] and ch.reason == "no_es_el_tesla"
+    run(ch.set_mode("cargar_ya"))  # a mano, sí
+    assert ha.st[PAUSA] == "off" and ch.reason == "cargar_ya"
+
+
+def test_tesla_en_casa_pero_sin_cable_tampoco(tmp_path, cfg):
+    tesla_cfg(cfg)
+    ha = FakeHA()
+    ch, _, _ = make(tmp_path, ha, "2026-12-03T21:00", rec())
+    with_car(ch, {"en_casa": True, "enchufado": False})
+    run(ch.step())
+    assert ha.calls == [] and ch.reason == "no_es_el_tesla"
+
+
+def test_tesla_confirmado_vale_hasta_desenchufar(tmp_path, cfg):
+    tesla_cfg(cfg)
+    ha = FakeHA()
+    ch, clock, _ = make(tmp_path, ha, "2026-12-03T21:00", rec())
+    car = with_car(ch, {"en_casa": True, "enchufado": True})
+    run(ch.step())
+    assert ha.st[PAUSA] == "on" and ch.reason == "programado"
+    car["car"] = {"en_casa": None, "enchufado": False}  # se duerme y deja de dar datos
+    clock.t = datetime.fromisoformat("2026-12-04T03:10")
+    run(ch.step())
+    assert ha.st[PAUSA] == "off" and ch.reason == "cargando"
+    ha.st[CONECTADO] = "off"
+    run(ch.step())
+    ha.st[CONECTADO] = "on"
+    run(ch.step())
+    assert ch.reason == "no_es_el_tesla"
+
+
+def test_is_tesla_sin_entidades_lo_da_por_hecho(cfg):
+    assert cargador.is_tesla(None) is True
+    tesla_cfg(cfg)
+    assert cargador.is_tesla(None) is False
+    assert cargador.is_tesla({"en_casa": True, "enchufado": True}) is True
+
+
+def test_en_casa_del_device_tracker():
+    from app import sources
+    assert sources._home({"state": "home"}) is True
+    assert sources._home({"state": "not_home"}) is False
+    assert sources._home({"state": "Trabajo"}) is False
+    assert sources._home({"state": "unavailable"}) is None and sources._home(None) is None
+
+
+def test_cargar_ya_con_otro_coche_desbloquea_el_trydan(tmp_path, cfg):
+    """El puente: una visita con el Tesla fuera de casa. A mano, el panel desbloquea y reanuda."""
+    cfg.write_text("ubicacion: {latitud: 0, longitud: 0, zona: Europe/Madrid}\n"
+                   "coche: {entidades: {enchufado: binary_sensor.tesla_cable, ubicacion: device_tracker.tesla}}\n"
+                   "cargador: {ip: 192.168.1.227}\n", encoding="utf-8")
+    config.load.cache_clear()
+    trydan = FakeTrydan(paused=0)
+    trydan.d["Locked"] = 1  # bloqueado, como queda al desconectar el cable
+    ch, _, _ = make(tmp_path, None, "2026-12-08T18:00", rec())
+    ch.client = trydan
+    with_car(ch, {"en_casa": False, "enchufado": False})
+    run(ch.step())
+    assert ch.reason == "no_es_el_tesla" and trydan.d["Locked"] == 1
+    run(ch.set_mode("manual"))
+    run(ch.set_mode("cargar_ya"))  # también desde «Manual»
+    assert trydan.d["Locked"] == 0 and trydan.d["Paused"] == 0 and ch.reason == "cargar_ya"

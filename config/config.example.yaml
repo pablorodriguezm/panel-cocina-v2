@@ -47,7 +47,8 @@ coche:
     bateria: sensor.tesla_battery_level
     autonomia: sensor.tesla_battery_range
     cargando: sensor.tesla_charging
-    enchufado: binary_sensor.tesla_charge_cable
+    enchufado: binary_sensor.tesla_model_y_charger
+    ubicacion: device_tracker.tesla_model_y_location_tracker  # «home» en casa; el cargador solo actúa con el Tesla en casa
     potencia_carga: sensor.tesla_charger_power
     limite_carga: number.tesla_charge_limit
     cuentakilometros: sensor.tesla_odometer

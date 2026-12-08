@@ -105,6 +105,12 @@ def _pressure_bar(state: dict | None) -> float | None:
     return round(value * factor, 2) if factor else None
 
 
+def _home(state: dict | None) -> bool | None:
+    if not state or state.get("state") in ("unavailable", "unknown", None):
+        return None
+    return str(state["state"]).lower() == "home"
+
+
 def _on(state: dict | None, *values: str) -> bool:
     return bool(state) and str(state["state"]).lower() in {"on", "true", *values}
 
@@ -153,6 +159,9 @@ async def car(ha: HomeAssistant) -> dict | None:
         "potencia_kw": potencia if (_unit(get("potencia_carga")) or "kW").lower() == "kw" else (potencia / 1000 if potencia else None),
         "limite_carga": _num(get("limite_carga")),
         "km": _num(get("cuentakilometros")),
+        # En casa: el device_tracker del coche en «home». None si no hay entidad o no da dato (coche dormido, sin red)
+        "en_casa": _home(get("ubicacion")) if ent.get("ubicacion") else None,
+        "ubicacion": (get("ubicacion") or {}).get("state") if ent.get("ubicacion") else None,
         "ruedas": ruedas or None,
         "ruedas_unidad": "bar",
         "actualizado": (get("bateria") or {}).get("last_changed"),
