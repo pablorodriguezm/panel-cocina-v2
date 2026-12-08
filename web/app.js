@@ -1285,12 +1285,14 @@ function chargerLine() {
     completa: "En pausa · batería en su límite",
     cargar_ya: "Cargando ya, sin esperar al tramo",
     manual: "Manual: el panel no lo toca",
-    no_es_el_tesla: "No consta que sea el Tesla en casa: el panel no lo toca",
+    no_es_el_tesla: "No consta que sea el Tesla: no lo toca",
   }[c.estado] || c.estado;
   const locked = c.bloqueado ? " · bloqueado" : "";
   const busy = state.chargerBusy ? " disabled" : "";
   const btns = [];
-  if (c.automatico && !c.cargar_ya && c.enchufado && c.estado !== "cargando") btns.push(`<button class="ev-btn" data-ev="cargar_ya"${busy}>Cargar ya</button>`);
+  // «Cargar ya» vale para cualquier coche (p. ej. una visita con el Tesla fuera): se salta la comprobación del Tesla
+  const now_label = c.estado === "no_es_el_tesla" ? "Cargar este coche" : "Cargar ya";
+  if (!c.cargar_ya && c.enchufado && c.estado !== "cargando") btns.push(`<button class="ev-btn" data-ev="cargar_ya"${busy}>${now_label}</button>`);
   if (c.cargar_ya) btns.push(`<button class="ev-btn" data-ev="automatico"${busy}>Esperar al tramo</button>`);
   btns.push(c.automatico ? `<button class="ev-btn soft" data-ev="manual"${busy}>Manual</button>`
     : `<button class="ev-btn" data-ev="automatico"${busy}>Automático</button>`);

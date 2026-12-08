@@ -351,3 +351,21 @@ def test_en_casa_del_device_tracker():
     assert sources._home({"state": "not_home"}) is False
     assert sources._home({"state": "Trabajo"}) is False
     assert sources._home({"state": "unavailable"}) is None and sources._home(None) is None
+
+
+def test_cargar_ya_con_otro_coche_desbloquea_el_trydan(tmp_path, cfg):
+    """El puente: una visita con el Tesla fuera de casa. A mano, el panel desbloquea y reanuda."""
+    cfg.write_text("ubicacion: {latitud: 0, longitud: 0, zona: Europe/Madrid}\n"
+                   "coche: {entidades: {enchufado: binary_sensor.tesla_cable, ubicacion: device_tracker.tesla}}\n"
+                   "cargador: {ip: 192.168.1.227}\n", encoding="utf-8")
+    config.load.cache_clear()
+    trydan = FakeTrydan(paused=0)
+    trydan.d["Locked"] = 1  # bloqueado, como queda al desconectar el cable
+    ch, _, _ = make(tmp_path, None, "2026-12-08T18:00", rec())
+    ch.client = trydan
+    with_car(ch, {"en_casa": False, "enchufado": False})
+    run(ch.step())
+    assert ch.reason == "no_es_el_tesla" and trydan.d["Locked"] == 1
+    run(ch.set_mode("manual"))
+    run(ch.set_mode("cargar_ya"))  # también desde «Manual»
+    assert trydan.d["Locked"] == 0 and trydan.d["Paused"] == 0 and ch.reason == "cargar_ya"
