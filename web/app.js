@@ -248,6 +248,7 @@ function setupRail() {
   // La tele en pequeño: ⤢ vuelve a TV, ✕ la quita. Y que siga al recuadro al girar, cambiar de tamaño o desplazarse.
   $("tv-player").querySelector('[data-mini="open"]').addEventListener("click", () => go("tv"));
   $("tv-player").querySelector('[data-mini="close"]').addEventListener("click", stopTV);
+  setupMiniDrag();
   addEventListener("resize", () => requestAnimationFrame(placePlayer));
   document.addEventListener("scroll", () => requestAnimationFrame(placePlayer), { capture: true, passive: true });
   if (window.ResizeObserver) new ResizeObserver(() => placePlayer()).observe($("tv-screen"));
@@ -791,8 +792,86 @@ function placePlayer() {
     Object.assign(p.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   } else {
     p.classList.add("mini");
-    Object.assign(p.style, { left: "", top: "", width: "", height: "" });
+    applyMini(p);
   }
+}
+
+// ---------- La tele en pequeño: se mueve y cambia de tamaño ----------
+// Se guarda en el navegador como fracción del hueco libre (x, y de 0 a 1) y ancho en px: al girar el móvil o cambiar
+// de tamaño la ventana sigue en la misma zona y dentro de la pantalla. Sin nada guardado, la esquina de siempre (CSS).
+const MINI_KEY = "tvMini";
+const MARGIN = 6;
+const miniLimits = () => {
+  const small = Math.min(innerWidth, innerHeight) < 500;
+  const a = miniArea(), min = small ? 150 : 220;
+  // Como mucho 640 px, tres cuartos del ancho libre y lo que quepa de alto
+  const fitH = (a.bottom - a.top - 36) * 16 / 9;
+  return { min, max: Math.max(min, Math.min(640, (a.right - a.left) * 0.75, fitH)) };
+};
+const miniBar = (p) => p.querySelector(".tv-mini-bar").offsetHeight || 36;
+const miniSize = (p, w) => { const { min, max } = miniLimits(); w = Math.min(max, Math.max(min, w)); return { w, h: w * 9 / 16 + miniBar(p) }; };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+// Hueco donde puede ir: la pantalla sin la barra de navegación (a la derecha en horizontal, abajo en vertical)
+function miniArea() {
+  const a = { left: MARGIN, top: MARGIN, right: innerWidth - MARGIN, bottom: innerHeight - MARGIN };
+  const rail = document.querySelector(".rail")?.getBoundingClientRect();
+  if (rail && rail.width && rail.height) {
+    if (rail.height >= rail.width && rail.left > innerWidth / 2) a.right = Math.min(a.right, rail.left - MARGIN);
+    else if (rail.width > rail.height && rail.top > innerHeight / 2) a.bottom = Math.min(a.bottom, rail.top - MARGIN);
+  }
+  return a;
+}
+
+function savedMini() {
+  try { return JSON.parse(localStorage.getItem(MINI_KEY) || "null"); } catch { return null; }
+}
+
+function applyMini(p) {
+  const m = savedMini();
+  if (!m) { Object.assign(p.style, { left: "", top: "", right: "", bottom: "", width: "", height: "" }); return; }
+  const { w, h } = miniSize(p, m.w), a = miniArea();
+  const left = a.left + m.x * Math.max(0, a.right - a.left - w), top = a.top + m.y * Math.max(0, a.bottom - a.top - h);
+  Object.assign(p.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto", width: `${w}px`, height: `${h}px` });
+}
+
+function storeMini(p) {
+  const r = p.getBoundingClientRect(), a = miniArea();
+  localStorage.setItem(MINI_KEY, JSON.stringify({
+    x: clamp((r.left - a.left) / Math.max(1, a.right - a.left - r.width), 0, 1),
+    y: clamp((r.top - a.top) / Math.max(1, a.bottom - a.top - r.height), 0, 1), w: Math.round(r.width) }));
+}
+
+// Arrastre con el dedo o el ratón: la barra mueve la ventana; la esquina, su tamaño (16:9, entre unos límites)
+function setupMiniDrag() {
+  const p = $("tv-player");
+  const drag = (handle, onMove) => handle.addEventListener("pointerdown", (e) => {
+    if (!p.classList.contains("mini") || e.target.closest("button") || (handle !== e.target.closest(".tv-resize") && e.target.closest(".tv-resize"))) return;
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY, r: p.getBoundingClientRect() };
+    handle.setPointerCapture(e.pointerId);
+    p.classList.add("moving");
+    const move = (ev) => onMove(ev.clientX - start.x, ev.clientY - start.y, start.r);
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      p.classList.remove("moving");
+      storeMini(p);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end, { once: true });
+    handle.addEventListener("pointercancel", end, { once: true });
+  });
+  drag(p.querySelector(".tv-mini-bar"), (dx, dy, r) => {
+    const a = miniArea();
+    Object.assign(p.style, { left: `${clamp(r.left + dx, a.left, a.right - r.width)}px`,
+      top: `${clamp(r.top + dy, a.top, a.bottom - r.height)}px`, right: "auto", bottom: "auto",
+      width: `${r.width}px`, height: `${r.height}px` });
+  });
+  drag($("tv-resize"), (dx, dy, r) => {
+    // Crece hacia abajo a la derecha; si no cabe, se desplaza hacia arriba o la izquierda para seguir en el hueco
+    const { w, h } = miniSize(p, r.width + (Math.abs(dx) > Math.abs(dy * 16 / 9) ? dx : dy * 16 / 9)), a = miniArea();
+    Object.assign(p.style, { left: `${clamp(r.left, a.left, a.right - w)}px`, top: `${clamp(r.top, a.top, a.bottom - h)}px`,
+      right: "auto", bottom: "auto", width: `${w}px`, height: `${h}px` });
+  });
 }
 
 function playTV(id, sourceIndex = 0, retried = false) {

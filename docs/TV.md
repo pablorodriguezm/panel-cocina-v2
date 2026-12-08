@@ -20,6 +20,17 @@ encima de la barra en el iPhone), con **⤢** para volver a TV y **✕** para qu
 también Atresplayer y YouTube: el reproductor vive fuera de las pestañas y solo cambia de posición, así que no se
 recarga. Se para al poner un podcast, al quitarla con ✕ o al volver a la pantalla de bloqueo.
 
+**La ventana pequeña se mueve y cambia de tamaño:**
+
+| Gesto | Qué hace |
+|---|---|
+| Arrastrar la barra (por el nombre del canal) | Mueve la ventana a cualquier zona del panel. No pasa por encima de la barra de navegación ni se sale de la pantalla. |
+| Arrastrar **⇲** | La agranda o la achica, siempre en 16:9: de 220 a 640 px de ancho en la tablet y desde 150 px en el móvil, y nunca más de lo que cabe. |
+
+El sitio y el tamaño se guardan en el navegador de cada aparato (la tablet y el iPhone, cada uno el suyo), como
+proporción del hueco libre: al girar el móvil sigue en la misma zona. Para volver a la esquina de siempre, borra
+`tvMini` del almacenamiento local del navegador.
+
 ## De dónde salen las emisiones
 
 Las direcciones m3u8 cambian de vez en cuando. El panel las toma de la lista pública de
