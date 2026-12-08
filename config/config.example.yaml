@@ -126,7 +126,8 @@ consumo:
 datadis:
   # cups: ES00...                       # solo si la cuenta tiene más de un suministro
   # potencia_contratada: {p1: 4.5, p2: 7}  # kW; si no, la del contrato en Datadis
-  # Para la factura estimada del mes: los términos fijos de la factura, sin impuestos
+  # dia_inicio_factura: 25               # día en que empieza cada factura: compara por facturas y no por meses
+  # Para la factura estimada: los términos fijos de la factura, sin impuestos (cambian cada año, en enero)
   # termino_potencia_eur_kw_dia: {p1: 0.0, p2: 0.0}   # €/kW y día (peajes, cargos y margen de comercialización)
   # otros_eur_dia: 0.0                               # alquiler del contador y bono social, € al día
 

@@ -241,32 +241,63 @@ def contracted(store: Store) -> dict[str, float] | None:
     return store.contract
 
 
-def bill(month_total: dict | None, days_in_month: int, power: dict[str, float] | None) -> dict | None:
-    """Factura estimada del mes entero: la energía de los días que hay, llevada al mes, más los términos fijos de
-    config.yaml (potencia por kW y día, y otros € al día como el alquiler del contador), con impuestos."""
+def bill(total: dict | None, days: int, power: dict[str, float] | None) -> dict | None:
+    """Factura estimada de un periodo de `days` días: la energía de los días que hay, llevada al periodo entero, más
+    los términos fijos de config.yaml (potencia por kW y día, y otros € al día como el alquiler del contador), con
+    impuestos. Con el periodo ya completo no hay que llevar nada: es la cuenta de la factura."""
     c = cfg()
     tp = c.get("termino_potencia_eur_kw_dia")
-    if not month_total or month_total["eur"] is None or not isinstance(tp, dict) or not power:
+    if not total or total["eur"] is None or not isinstance(tp, dict) or not power:
         return None
     t = calefaccion.cfg()
     elec, iva = float(t["impuesto_electrico"]), float(t["iva"])
-    energy_eur = month_total["eur"] / month_total["dias"] * days_in_month  # ya con impuestos
-    fixed = sum(float(tp.get(p) or 0) * power[p] for p in ("p1", "p2")) * days_in_month * (1 + elec)
-    other = float(c.get("otros_eur_dia") or 0) * days_in_month
+    energy_eur = total["eur"] / total["dias"] * days  # ya con impuestos
+    fixed = sum(float(tp.get(p) or 0) * power[p] for p in ("p1", "p2")) * days * (1 + elec)
+    other = float(c.get("otros_eur_dia") or 0) * days
     return {"eur": round(energy_eur + (fixed + other) * (1 + iva), 2), "energia": round(energy_eur, 2),
-            "fijos": round((fixed + other) * (1 + iva), 2)}
+            "fijos": round((fixed + other) * (1 + iva), 2), "completo": total["dias"] >= days}
+
+
+def billing_day() -> int | None:
+    """Día del mes en que empieza cada factura (datadis.dia_inicio_factura), o None para ir por meses naturales."""
+    try:
+        d = int(cfg().get("dia_inicio_factura") or 0)
+    except (TypeError, ValueError):
+        return None
+    return d if 1 <= d <= 31 else None
+
+
+def _on_day(year: int, month: int, day: int) -> date:
+    """Ese día del mes, o el último si el mes es más corto (un 31 en febrero es el 28 o el 29)."""
+    first = date(year, month, 1)
+    return first.replace(day=min(day, month_end(first).day))
+
+
+def periods(today: date, day: int | None) -> tuple[tuple[date, date], tuple[date, date]]:
+    """El periodo en curso y el anterior, cada uno (desde, hasta) con los dos días incluidos: de factura si se sabe
+    el día en que empiezan, y si no meses naturales."""
+    day = day or 1
+    start = _on_day(today.year, today.month, day)
+    if start > today:
+        prev = today.replace(day=1) - timedelta(days=1)
+        start = _on_day(prev.year, prev.month, day)
+    nxt = month_end(start) + timedelta(days=1)
+    end = _on_day(nxt.year, nxt.month, day) - timedelta(days=1)
+    before = start.replace(day=1) - timedelta(days=1)
+    prev_start = _on_day(before.year, before.month, day)
+    return (start, end), (prev_start, start - timedelta(days=1))
 
 
 def summary(store: Store, today: date) -> dict:
-    this_month = today.replace(day=1)
-    last_month = (this_month - timedelta(days=1)).replace(day=1)
-
-    def month(m: date) -> list[dict]:
-        key = m.isoformat()[:7]
-        return [r for d, r in store.days.items() if d.startswith(key)]
-
     power_c = contracted(store)
-    now_total = _total(month(this_month))
+
+    def block(span: tuple[date, date]) -> dict:
+        start, end = span
+        records = [r for d, r in store.days.items() if start.isoformat() <= d <= end.isoformat()]
+        total = _total(records)
+        return {"desde": start.isoformat(), "hasta": end.isoformat(), "total": total,
+                "factura": bill(total, (end - start).days + 1, power_c)}
+
     days_known = sorted(store.days)
     peaks = []
     for m in sorted(store.power, reverse=True)[:3]:
@@ -279,11 +310,12 @@ def summary(store: Store, today: date) -> dict:
         peaks.append(row)
     year = [store.power[m] for m in store.power if m >= months_back(today, 12)[0].isoformat()[:7]]
     top = {p: max((y[p]["kw"] for y in year if p in y), default=None) for p in ("p1", "p2")}
+    current, previous = periods(today, billing_day())
     return {
         "hasta": days_known[-1] if days_known else None,
-        "mes": now_total,
-        "mes_pasado": _total(month(last_month)),
-        "factura_mes": bill(now_total, month_end(this_month).day, power_c),
+        "por_factura": billing_day() is not None,
+        "actual": block(current),
+        "anterior": block(previous),
         "dias": [{"fecha": d, "kwh": round(store.days[d]["kwh"], 1), "eur": store.days[d]["eur"],
                   "estimado": store.days[d]["estimado"]} for d in days_known[-14:]],
         "potencia": peaks,
