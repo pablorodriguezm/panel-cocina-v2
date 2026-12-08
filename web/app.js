@@ -785,6 +785,8 @@ function placePlayer() {
   const has = !!$("tv-media").firstElementChild;
   p.hidden = !has || !state.user;
   if (p.hidden) return;
+  // Mientras se arrastra no se recoloca: Safari del iPhone dispara scroll y resize (la barra de direcciones) a mitad
+  if (p.classList.contains("moving")) return;
   const slot = $("tv-slot");
   const r = slot && state.view === "tv" ? slot.getBoundingClientRect() : null;
   if (r && r.width > 0) {
@@ -844,22 +846,51 @@ function storeMini(p) {
 // Arrastre con el dedo o el ratón: la barra mueve la ventana; la esquina, su tamaño (16:9, entre unos límites)
 function setupMiniDrag() {
   const p = $("tv-player");
-  const drag = (handle, onMove) => handle.addEventListener("pointerdown", (e) => {
-    if (!p.classList.contains("mini") || e.target.closest("button") || (handle !== e.target.closest(".tv-resize") && e.target.closest(".tv-resize"))) return;
-    e.preventDefault();
-    const start = { x: e.clientX, y: e.clientY, r: p.getBoundingClientRect() };
-    handle.setPointerCapture(e.pointerId);
-    p.classList.add("moving");
-    const move = (ev) => onMove(ev.clientX - start.x, ev.clientY - start.y, start.r);
-    const end = () => {
-      handle.removeEventListener("pointermove", move);
-      p.classList.remove("moving");
-      storeMini(p);
+  // Con el ratón, eventos «pointer». Con el dedo, eventos táctiles con preventDefault: Safari del iPhone no siempre
+  // respeta touch-action y, si no, cancela el gesto para desplazar la página en cuanto se mueve el dedo.
+  const drag = (handle, onMove) => {
+    const ok = (target) => p.classList.contains("mini") && !target.closest("button")
+      && !(handle !== target.closest(".tv-resize") && target.closest(".tv-resize"));
+    const begin = (x, y) => {
+      p.classList.add("moving");
+      return { x, y, r: p.getBoundingClientRect() };
     };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end, { once: true });
-    handle.addEventListener("pointercancel", end, { once: true });
-  });
+    const finish = () => { p.classList.remove("moving"); storeMini(p); };
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" || !ok(e.target)) return;
+      e.preventDefault();
+      const start = begin(e.clientX, e.clientY);
+      handle.setPointerCapture(e.pointerId);
+      const move = (ev) => onMove(ev.clientX - start.x, ev.clientY - start.y, start.r);
+      const end = () => { handle.removeEventListener("pointermove", move); finish(); };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end, { once: true });
+      handle.addEventListener("pointercancel", end, { once: true });
+    });
+    let touch = null;
+    handle.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || !ok(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();  // que la barra no empiece también un arrastre cuando se toca ⇲
+      const t = e.touches[0];
+      touch = { id: t.identifier, ...begin(t.clientX, t.clientY) };
+    }, { passive: false });
+    handle.addEventListener("touchmove", (e) => {
+      const t = touch && [...e.changedTouches].find((x) => x.identifier === touch.id);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onMove(t.clientX - touch.x, t.clientY - touch.y, touch.r);
+    }, { passive: false });
+    const touchEnd = (e) => {
+      if (!touch || ![...e.changedTouches].some((x) => x.identifier === touch.id)) return;
+      e.stopPropagation();
+      touch = null;
+      finish();
+    };
+    handle.addEventListener("touchend", touchEnd);
+    handle.addEventListener("touchcancel", touchEnd);
+  };
   drag(p.querySelector(".tv-mini-bar"), (dx, dy, r) => {
     const a = miniArea();
     Object.assign(p.style, { left: `${clamp(r.left + dx, a.left, a.right - r.width)}px`,
