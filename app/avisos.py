@@ -16,7 +16,7 @@ IPTV_CADUCA_DIAS = 10
 
 def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], lists: list[dict], shelly: dict,
           backups: dict | None = None, iptv: dict | None = None, kitchen: dict | None = None,
-          podcasts: dict | None = None, charger: dict | None = None) -> list[dict]:
+          podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None) -> list[dict]:
     """`sources`: bloques de caché por clave; `extra`: fuentes de los calendarios extra; `lists`: las de
     Recordatorios; `shelly`: el estado del envío de la tarifa; `iptv`: el de «Mi lista» de la pestaña TV."""
     out = []
@@ -39,6 +39,13 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
         out.append({"id": "shelly", "texto": f"No se envía el precio a Shelly: {shelly['error'].splitlines()[0]}"})
     if backups and not backups["ok"]:
         out.append({"id": "copias", "texto": f"{backups['error']}. Mira el stack «copias» en Portainer."})
+    if config.duplicates:
+        out.append({"id": "config:repetidas", "texto": "config.yaml tiene claves repetidas y solo vale la última: "
+                    + ", ".join(config.duplicates) + ". Junta cada una en un solo bloque."})
+    if car and car.get("no_existen"):
+        n = len(car["no_existen"])
+        out.append({"id": "coche:entidades", "texto": f"{n} entidad{'es' if n != 1 else ''} del coche de config.yaml no "
+                    f"existe{'n' if n != 1 else ''} en Home Assistant: {', '.join(car['no_existen'])}"})
     if charger and charger.get("configurado") and charger.get("error"):
         out.append({"id": "cargador", "texto": f"El panel no puede programar el cargador: {charger['error'].splitlines()[0]}"})
     elif charger and charger.get("configurado") and charger.get("error_directo"):

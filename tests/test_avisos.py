@@ -55,3 +55,25 @@ def test_backup_watch(tmp_path, monkeypatch):
     st = s.status()
     assert not st["ok"] and "hace 3 día" in st["error"]
     assert [a["id"] for a in build(backups=st)] == ["copias"]
+
+
+def test_claves_repetidas_en_config(tmp_path, monkeypatch):
+    from app import config
+    p = tmp_path / "config.yaml"
+    p.write_text("coche:\n  entidades:\n    bateria: sensor.b\n    limite_carga: number.l\n"
+                 "otra: 1\ncoche:\n  entidades:\n    ubicacion: device_tracker.t\n", encoding="utf-8")
+    monkeypatch.setattr(config, "CONFIG_PATH", p)
+    config.load.cache_clear()
+    try:
+        assert config.load()["coche"]["entidades"] == {"ubicacion": "device_tracker.t"}  # YAML se queda con la última
+        out = avisos.build(datetime(2026, 12, 8, 23), sources={}, extra={}, lists=[], shelly={})
+        assert any(a["id"] == "config:repetidas" and "«coche» (líneas 1 y 6)" in a["texto"] for a in out)
+    finally:
+        config.load.cache_clear()
+        config.duplicates.clear()
+
+
+def test_entidades_del_coche_que_no_existen():
+    out = avisos.build(datetime(2026, 12, 8, 23), sources={}, extra={}, lists=[], shelly={},
+                       car={"no_existen": ["sensor.tesla_battery_level"]})
+    assert any(a["id"] == "coche:entidades" and "sensor.tesla_battery_level" in a["texto"] for a in out)

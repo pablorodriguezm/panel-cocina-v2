@@ -78,3 +78,8 @@ def test_missing_token_is_clear_error(ha, monkeypatch):
     monkeypatch.delenv("HA_TOKEN")
     with pytest.raises(RuntimeError, match="HA_TOKEN"):
         asyncio.run(sources.car(ha))
+
+
+def test_car_dice_que_entidades_no_existen(ha):
+    car = asyncio.run(sources.car(ha))
+    assert car["no_existen"] == ["sensor.tesla_tire_missing"]
