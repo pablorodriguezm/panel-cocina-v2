@@ -19,6 +19,8 @@ POST /api/cocina/temporizadores            → nuevo temporizador {minutos, nomb
 POST /api/cocina/temporizadores/{id}/sumar → suma minutos {minutos}
 DELETE /api/cocina/temporizadores/{id}     → lo quita (o lo para si está sonando)
 POST /api/cocina/fogon/visto               → la tablet deja de sonar por el aviso actual del fogón
+GET  /api/notas           → el tablón de notas de Tareas; POST {texto, autor, color} deja una, DELETE /api/notas/{id} la quita
+POST /api/notas/vistas    → quien ha entrado ha visto las notas {usuario, hasta}: ya no se le avisa de ellas
 POST /api/copias/ok       → el stack «copias» avisa de que la copia de seguridad ha terminado (X-Panel-Token)
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
@@ -46,7 +48,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
+from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -74,6 +76,7 @@ async def lifespan(_: FastAPI):
     state["reminders"] = reminders.Store()
     state["menu"] = menu.Store()
     state["backups"] = copias.Store()
+    state["notes"] = notas.Store()
     state["tv"] = tv.TV(client)
     state["iptv"] = iptv.IPTV(client, state["tv"])
     state["podcasts"] = podcasts.Overcast()
@@ -490,6 +493,41 @@ async def kitchen_remove_timer(timer_id: str):
 async def kitchen_seen():
     state["kitchen"].mark_seen()
     return state["kitchen"].view()
+
+
+@app.get("/api/notas")
+async def notes_view():
+    return state["notes"].view()
+
+
+@app.post("/api/notas")
+async def notes_add(request: Request):
+    try:
+        body = await request.json()
+        state["notes"].add(body.get("texto"), body.get("autor"), body.get("color"))
+    except (ValueError, AttributeError) as e:
+        raise HTTPException(400, str(e) or "Se esperaba {texto, autor, color}")
+    return state["notes"].view()
+
+
+@app.post("/api/notas/vistas")
+async def notes_seen(request: Request):
+    """Quien ha entrado ha visto el tablón, hasta la nota más nueva que tenía en pantalla (`hasta`)."""
+    try:
+        body = await request.json()
+        state["notes"].mark_seen(body.get("usuario"), body.get("hasta"))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise HTTPException(400, str(e) or "Se esperaba {usuario, hasta}")
+    return state["notes"].view()
+
+
+@app.delete("/api/notas/{note_id}")
+async def notes_remove(note_id: str):
+    try:
+        state["notes"].remove(note_id)
+    except KeyError:
+        raise HTTPException(404, "No existe esa nota")
+    return state["notes"].view()
 
 
 @app.post("/api/copias/ok")

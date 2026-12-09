@@ -48,6 +48,12 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   tocándolo. Solo se enseña en el panel (Hoy, Calendario y Tareas), no se escribe en el calendario de Apple. Sus
   ingredientes de la semana se pasan a la Compra tocándolos; el Atajo los recoge (`POST /api/recordatorios/recoger`)
   y los añade a Recordatorios.
+- **Notas** (app/notas.py, `docs/NOTAS.md`): tablón de recados en Tareas, debajo de la lista «Casa». Se guardan en el
+  servidor (`notas.json`), con la persona que había entrado y un color de pósit; se escriben en una ventana arriba
+  (el teclado de la tablet no la tapa) y se quitan con dos toques. Solo en el panel, no van a Recordatorios. Las
+  notas de la otra persona sin ver salen con un 📌 en su avatar del bloqueo, en un aviso al entrar («Ver» o
+  «Luego») y con un número en el icono de Tareas; cuentan como vistas al abrir Tareas, por persona y en el
+  servidor (`POST /api/notas/vistas`), así que vale en todos los aparatos.
 - **Cocina** (app/cocina.py, `docs/COCINA.md`): temporizadores en el servidor (botón ⏲️, también sobre el bloqueo) y
   aviso de fogón u horno olvidado con el circuito «Cocina» del Shelly: encendido con más de 150 W de media en 10 min;
   aviso a la 1 h, fuerte a las 2 h, y de 0:00 a 6:00 fuerte a los 15 min; con un temporizador en marcha no avisa.
