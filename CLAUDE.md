@@ -57,7 +57,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Cocina** (app/cocina.py, `docs/COCINA.md`): temporizadores en el servidor (botón ⏲️, también sobre el bloqueo) y
   aviso de fogón u horno olvidado con el circuito «Cocina» del Shelly: encendido con más de 150 W de media en 10 min;
   aviso a la 1 h, fuerte a las 2 h, y de 0:00 a 6:00 fuerte a los 15 min; con un temporizador en marcha no avisa.
-  El Echo de la cocina anuncia los avisos y el final de los temporizadores (`notify.alexa_media`): es la única orden a
+  Con el horno en Home Connect se sabe si es el horno o la placa.
+  El Echo de la cocina anuncia los avisos, el final de los temporizadores y el horno precalentado (Bosch) (`notify.alexa_media`): es la única orden a
   HA fuera de la vista Casa, con servicio y altavoz fijos y textos del panel.
 - **Calefacción: ¿gas o aire?** (app/calefaccion.py, `docs/CALEFACCION.md`): en Energía, qué sale más barato por
   kWh de calor, ahora y hora a hora: gas TUR.1 (`app/gas.yaml`, hay que añadir cada trimestre) ÷ rendimiento de la
@@ -99,8 +100,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   inicia sesión, lee catálogo y capítulos y guarda el progreso con `/podcasts/set_progress` (vía no oficial). El audio
   sigue sonando al cambiar de vista, con una pastilla 🎧 para pausar.
 - **«Ahora importa»** (app/ahora.py, `docs/AHORA.md`): chips en Hoy y en el bloqueo que solo salen cuando aplican,
-  por colores: rojo algo va mal (Tesla bajo y sin enchufar), verde algo ha terminado (lavavajillas o lavadora, con la
-  potencia de `ahora.ciclos` leída cada 30 s y un mínimo para que sea un ciclo de verdad), ámbar algo está a punto
+  por colores: rojo algo va mal (Tesla bajo y sin enchufar, error de un Bosch), verde algo ha terminado (los Bosch por
+  Home Connect; si no, con la potencia de `ahora.ciclos` leída cada 30 s y un mínimo para que sea un ciclo de verdad), ámbar algo está a punto
   (luz barata del lavavajillas o la lavadora, lluvia). Solo lee de HA. Los avisos de mantenimiento siguen en «Avisos».
 - **«Sonando ahora»** (app/house.py `music_view`, `GET /api/musica`): cuando suena el Echo de la cocina, una cuarta
   tarjeta abajo en Hoy y otra arriba a la derecha en el bloqueo, con carátula, ⏯ y ⏭ (las mismas órdenes de música de
@@ -117,7 +118,16 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Wifi de invitados** (app/wifi.py, `docs/WIFI.md`): QR en Casa con segno para la red de invitados de UniFi, abierta
   y con portal cautivo de contraseña fija: el QR solo conecta y la tarjeta enseña la contraseña del portal
   (`WIFI_INVITADOS_PORTAL`). Nombre en config.yaml; si la red tuviera clave, `WIFI_INVITADOS_CLAVE`. Las dos llegan a
-  la tablet: solo de la red de invitados.
+  la tablet: solo de la red de invitados. **«Dejar entrar»** (app/unifi.py): con la consola UniFi
+  (`wifi_invitados.unifi.url` y `UNIFI_API_KEY`), la tablet ve quién espera en el portal y lo autoriza con un botón
+  (en cualquier vista y en el bloqueo), así el invitado no escribe nada. Es la única orden del panel a UniFi; la
+  tablet recibe claves opacas, nunca MACs ni la clave de API. API oficial y, si no da los datos, la clásica.
+- **Electrodomésticos Bosch** (app/bosch.py, `docs/BOSCH.md`): lavavajillas, lavadora y horno por Home Connect en HA,
+  descubiertos solos (registro de entidades por websocket o, si no, por la forma de los estados). En «Ahora
+  importa»: «termina a las…», «ha terminado» (hasta abrir la puerta), errores y «el horno ya está a 180°» (que el Echo
+  anuncia); sus avisos (sal, abrillantador, i-DOS) en Avisos; y el horno en el aviso de horno olvidado. Solo lee. Un
+  aparato de Home Connect no usa su potencia de `ahora.ciclos`, que queda de reserva. Los eventos de Home Connect
+  vienen desactivados en HA: hay que activarlos.
 - **Estructura como el marco original:** barra de navegación a la derecha (avatar, Hoy, Calendario, TV, Tiempo,
   Casa, Energía, Consumo, Tareas, Actualizar, Dormir y la hora) con una vista por sección. Las capturas de referencia están en
   github.com/pablorodriguezm/panel-cocina/tree/main/docs/capturas. No volver a una sola pantalla.
@@ -135,7 +145,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.

@@ -200,6 +200,19 @@ wifi_invitados:
   ssid: Casa invitados
   cifrado: nopass            # abierta (lo normal con portal) · WPA (también WPA2/WPA3, clave en WIFI_INVITADOS_CLAVE) · WEP
   # oculta: true             # si la red no se anuncia
+  # «Dejar entrar» desde la tablet (docs/WIFI.md): la consola UniFi y su clave de API en UNIFI_API_KEY (Portainer)
+  unifi:
+    url: https://192.168.1.1   # la consola (UDM, Cloud Key…)
+    sitio: default             # el sitio de UniFi Network
+    minutos: 1440              # cuánto dura el acceso del invitado
+    # verificar_tls: true      # si la consola tiene un certificado válido
+    # ruta: ""                 # con un controlador UniFi Network suelto (no una consola UniFi OS)
+
+# Electrodomésticos Bosch con Home Connect (docs/BOSCH.md): se descubren solos en Home Assistant. Para no usarlos:
+# bosch: false
+bosch:
+  anunciar_precalentado: true   # el Echo dice «El horno ya está a 180 grados»
+  terminado_dura_h: 4           # el chip «ha terminado», como mucho estas horas (se quita antes al abrir la puerta)
 
 pantalla:
   # Vuelve a la pantalla de bloqueo tras estos segundos sin tocar.

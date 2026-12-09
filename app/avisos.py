@@ -18,7 +18,7 @@ DATADIS_DIAS = 2   # sin datos del contador más de esto, sale en Avisos
 def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], lists: list[dict], shelly: dict,
           backups: dict | None = None, iptv: dict | None = None, kitchen: dict | None = None,
           podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None,
-          meter: dict | None = None) -> list[dict]:
+          meter: dict | None = None, bosch=None, guests: dict | None = None) -> list[dict]:
     """`sources`: bloques de caché por clave; `extra`: fuentes de los calendarios extra; `lists`: las de
     Recordatorios; `shelly`: el estado del envío de la tarifa; `iptv`: el de «Mi lista» de la pestaña TV."""
     out = []
@@ -66,6 +66,10 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
                                                          "«Cocina» de consumo): no hay aviso de fogón olvidado."})
         if kitchen.get("error_anuncio"):
             out.append({"id": "cocina:echo", "texto": f"El Echo no anuncia los avisos de la cocina: {kitchen['error_anuncio'].splitlines()[0]}"})
+    if guests and guests.get("configurado") and guests.get("error"):
+        out.append({"id": "unifi", "texto": f"Wifi de invitados: el panel no puede dejar entrar desde la tablet ({guests['error']})."})
+    if bosch is not None:
+        out += bosch.alerts()  # sal, abrillantador, i-DOS… de los electrodomésticos de Home Connect
     if podcasts and podcasts.get("configurado") and podcasts.get("error"):
         out.append({"id": "podcasts", "texto": f"Podcasts: {podcasts['error']}"})
     if iptv and iptv.get("configurada"):

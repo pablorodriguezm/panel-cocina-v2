@@ -19,7 +19,9 @@ const state = {
   idleMs: 120_000, idleTimer: null,
   importaHidden: new Set(),  // chips de «Ahora importa» quitados al tocarlos, hasta que el servidor los olvide
   wifi: null, wifiAt: 0,     // wifi de invitados (null: sin configurar)
-  music: { data: null, lastPlaying: 0, busy: false },  // «Sonando ahora»: el Echo de la cocina
+  music: { data: null, lastPlaying: 0, busy: false },
+  // Wifi de invitados con UniFi: on (null sin saber, false sin consola), quién espera y los «Ahora no» de esta tablet
+  guests: { on: null, checkedAt: 0, list: [], hidden: new Set(), busy: null, error: null, seen: new Set() },  // «Sonando ahora»: el Echo de la cocina
   // Reloj nocturno (docs/TABLET.md): cfg {desde, hasta} en minutos desde las 00:00, o null sin noche
   night: { cfg: null, brightness: 10, offMin: 10, inWindow: false, shown: false, off: false, last: Date.now(), saved: null },
 };
@@ -558,13 +560,16 @@ function renderKitchenAlert() {
   const f = d?.fogon || {};
   const strong = f.nivel === "fuerte" && !f.visto, soft = f.nivel === "aviso" && !f.visto;
   const el = $("k-alert");
+  // Con el horno en Home Connect se sabe cuál es (docs/BOSCH.md); si no, «la placa o el horno»
+  const what = { horno: ["Horno encendido", "El horno", "encendido"], placa: ["Placa encendida", "La placa", "encendida"] }[f.que]
+    || ["Placa u horno encendido", "La placa o el horno", "encendido"];
   const hours = (m) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
   if (done.length || strong) {
     el.innerHTML = `<div class="k-card${strong && !done.length ? " fire" : ""}">${done.map((t) => `
         <div class="k-row"><span class="k-ic">⏰</span><div class="grow"><b>${esc(t.nombre)}</b><small>¡Listo!</small></div>
           <button class="k-btn" data-plus="${t.id}">+1 min</button><button class="k-btn main" data-stop="${t.id}">Parar</button></div>`).join("")}
-        ${strong ? `<div class="k-row"><span class="k-ic">🔥</span><div class="grow"><b>Placa u horno encendido</b>
-          <small>Lleva ${hours(f.minutos)} encendido${f.media_w ? ` · ${f.media_w} W de media` : ""}</small></div>
+        ${strong ? `<div class="k-row"><span class="k-ic">🔥</span><div class="grow"><b>${what[0]}</b>
+          <small>Lleva ${hours(f.minutos)} ${what[2]}${f.media_w ? ` · ${f.media_w} W de media` : ""}</small></div>
           <button class="k-btn main" data-seen>Ya lo miro</button></div>` : ""}</div>`;
     el.hidden = false;
     el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => addTime(b.dataset.plus, 1)));
@@ -576,7 +581,7 @@ function renderKitchenAlert() {
   const banner = $("k-banner");
   banner.hidden = !soft || strong;
   if (soft) {
-    banner.innerHTML = `<span>🔥 La placa o el horno lleva <b>${hours(f.minutos)}</b> encendido</span><button class="k-btn" data-seen>Vale</button>`;
+    banner.innerHTML = `<span>🔥 ${what[1]} lleva <b>${hours(f.minutos)}</b> ${what[2]}</span><button class="k-btn" data-seen>Vale</button>`;
     banner.querySelector("[data-seen]").addEventListener("click", () => kitchenCall("/api/cocina/fogon/visto"));
   }
   const key = `${done.map((t) => t.id).join(",")}|${strong}|${soft}`;
@@ -2094,7 +2099,7 @@ function renderWifi() {
   el.innerHTML = `<span class="wifi-qr">${w.svg}</span>
     <span class="wifi-t"><span class="lbl">📶 WIFI DE INVITADOS</span><b>${esc(w.ssid)}</b>
     ${w.portal ? `<span class="wifi-portal">Contraseña del portal: <b>${esc(w.portal)}</b></span>` : ""}
-    <small>${w.portal ? "Cámara del móvil y, en la página que se abre, la contraseña." : "Apunta con la cámara del móvil."} Toca para ampliar.</small></span>`;
+    <small>${w.unifi ? "Cámara del móvil y aquí sale «Dejar entrar»." : w.portal ? "Cámara del móvil y, en la página que se abre, la contraseña." : "Apunta con la cámara del móvil."} Toca para ampliar.</small></span>`;
 }
 
 function openWifi() {
@@ -2103,14 +2108,70 @@ function openWifi() {
   $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E9E5B");
   $("modal-cal").textContent = "WIFI DE INVITADOS";
   $("modal-title").textContent = w.ssid;
-  $("modal-when").textContent = w.portal
-    ? "1. Apunta con la cámara del móvil y toca el aviso. 2. En la página que se abre, escribe la contraseña."
-    : "Apunta con la cámara del móvil y toca el aviso que sale.";
+  $("modal-when").textContent = w.unifi
+    ? "1. Apunta con la cámara del móvil y toca el aviso. 2. Sale aquí abajo: toca «Dejar entrar» y ya está."
+      + (w.portal ? " (O escribe la contraseña del portal en la página que se abre.)" : "")
+    : w.portal
+      ? "1. Apunta con la cámara del móvil y toca el aviso. 2. En la página que se abre, escribe la contraseña."
+      : "Apunta con la cámara del móvil y toca el aviso que sale.";
   $("modal-extra").innerHTML = `<span class="wifi-big">${w.svg}</span>`
     + (w.clave ? `<span class="wifi-key">Clave de la wifi: <b>${esc(w.clave)}</b></span>` : "")
     + (w.portal ? `<span class="wifi-key">Contraseña del portal: <b>${esc(w.portal)}</b></span>` : "");
   $("modal").hidden = false;
   $("modal-close").focus();
+}
+
+// Quién espera en el portal de UniFi: un aviso abajo con «Dejar entrar», en cualquier vista y en el bloqueo
+async function loadGuests() {
+  const g = state.guests;
+  if (g.on === false && Date.now() - g.checkedAt < 5 * 60_000) return;  // sin consola: se mira de vez en cuando
+  try {
+    const d = await getJSON("/api/wifi/invitados");
+    Object.assign(g, { on: d.configurado, checkedAt: Date.now() });
+    if (!g.busy) g.list = d.esperando || [];
+  } catch (e) { console.warn(e); }
+  renderGuests();
+}
+
+function renderGuests() {
+  const g = state.guests;
+  const ids = new Set(g.list.map((x) => x.id));
+  g.hidden = new Set([...g.hidden].filter((id) => ids.has(id)));
+  const list = g.list.filter((x) => !g.hidden.has(x.id)).slice(0, 3);
+  // Uno nuevo de noche: se enciende la pantalla (el invitado está delante)
+  if (list.some((x) => !g.seen.has(x.id))) wakeScreen();
+  g.seen = ids;
+  const el = $("guest-toast");
+  el.hidden = !list.length;
+  if (!list.length) return;
+  const ago = (iso) => {
+    const m = iso ? Math.round((Date.now() - new Date(iso)) / 60_000) : null;
+    return m == null || isNaN(m) ? "" : m < 1 ? " · ahora mismo" : ` · hace ${m} min`;
+  };
+  el.innerHTML = list.map((x) => { const err = g.errorFor === x.id && g.error; return `<div class="guest-row"><span class="e">📶</span>
+    <div class="grow"><b>${esc(x.nombre)}</b>
+      <small class="${err ? "err" : ""}">${err ? esc(err) : `Quiere entrar en la wifi de invitados${ago(x.desde)}`}</small></div>
+    <button class="k-btn" data-guest-later="${esc(x.id)}">Ahora no</button>
+    <button class="k-btn main" data-guest-ok="${esc(x.id)}" ${g.busy ? "disabled" : ""}>${g.busy === x.id ? "Un momento…" : "Dejar entrar"}</button></div>`; }).join("");
+  el.querySelectorAll("[data-guest-later]").forEach((b) => b.addEventListener("click", () => { g.hidden.add(b.dataset.guestLater); renderGuests(); }));
+  el.querySelectorAll("[data-guest-ok]").forEach((b) => b.addEventListener("click", () => letGuestIn(b.dataset.guestOk)));
+}
+
+async function letGuestIn(id) {
+  const g = state.guests;
+  if (g.busy) return;
+  Object.assign(g, { busy: id, error: null, errorFor: null });
+  renderGuests();
+  try {
+    const r = await fetch(`/api/wifi/invitados/${encodeURIComponent(id)}/autorizar`, { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se ha podido");
+    g.list = d.esperando || [];
+  } catch (e) {
+    Object.assign(g, { error: e.message || "No se ha podido", errorFor: id });
+  }
+  g.busy = null;
+  renderGuests();
 }
 
 // ---------- Consumo eléctrico ----------
@@ -2574,6 +2635,8 @@ async function start() {
   setInterval(() => { if (state.user && state.view === "casa") loadHouse(); }, 15_000);
   setInterval(() => { if (state.user && state.view === "consumo") loadConsumption(); }, 15_000);
   setInterval(loadMusic, 8_000);   // «Sonando ahora»: también en el bloqueo
+  loadGuests();
+  setInterval(loadGuests, 6_000);  // invitados esperando en el portal de UniFi: también en el bloqueo
   setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
   setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar

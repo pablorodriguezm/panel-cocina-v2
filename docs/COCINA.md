@@ -26,6 +26,8 @@ la vista Consumo, o `cocina.potencia`).
 - **Cuándo cuenta como encendido:** con más de **150 W de media en 10 minutos**. Con la media, el horno, que se
   enciende y se apaga para mantener la temperatura, no parece apagado; y un cazo de dos minutos no cuenta.
 - **Desde cuándo:** se cuenta desde el principio de esos 10 minutos.
+- **Con el horno en Home Connect** ([BOSCH.md](BOSCH.md)): se sabe si está encendido sin mirar la potencia. Cuenta
+  como encendido aunque la media no llegue, y el aviso dice cuál es: «El horno lleva…» o «La placa lleva…».
 
 | Tiempo encendido | Qué pasa |
 |---|---|

@@ -24,6 +24,9 @@ siguen en el botón «Avisos» de la barra: aquí solo va lo que importa a quien
   lavavajillas o la lavadora hasta 15 minutos después. El del coche no, que ya lo programa el cargador. Si los dos
   tramos empiezan a la vez, van en un solo chip.
 - **Lluvia:** la primera hora de las próximas `lluvia.horas` (12) con probabilidad de al menos `lluvia.umbral` (60 %).
+- **Electrodomésticos Bosch:** con Home Connect, «termina a las…», «ha terminado» (hasta abrir la puerta), «el horno
+  ya está a 180°» y los errores, con el estado exacto del aparato ([BOSCH.md](BOSCH.md)). Un aparato que va por Home
+  Connect no usa su potencia de `ciclos`, salvo si Home Assistant no contesta.
 - **Terminado:** los aparatos de `ahora.ciclos`, con un sensor de potencia en W en Home Assistant (un enchufe Shelly
   o el circuito del cuadro). El servidor los lee cada 30 s:
   - en marcha por encima de `umbral_w` (10 W);

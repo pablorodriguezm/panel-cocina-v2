@@ -3,7 +3,7 @@
 # La línea «image:» la reescribe el workflow en cada versión (etiqueta sha-…): no la edites a mano.
 # Las variables (HA_TOKEN, PANEL_TOKEN, SHELLY_TARIFA_URL, IPTV_SERVIDOR, IPTV_USUARIO, IPTV_CLAVE, OVERCAST_EMAIL,
 # OVERCAST_CLAVE, DATADIS_USUARIO, DATADIS_CLAVE, WIFI_INVITADOS_CLAVE,
-# WIFI_INVITADOS_PORTAL, PANEL_PORT) se ponen en Portainer, no aquí.
+# WIFI_INVITADOS_PORTAL, UNIFI_API_KEY, PANEL_PORT) se ponen en Portainer, no aquí.
 name: panel-cocina
 services:
   panel:
@@ -25,6 +25,7 @@ services:
       DATADIS_CLAVE: ${DATADIS_CLAVE:-}
       WIFI_INVITADOS_CLAVE: ${WIFI_INVITADOS_CLAVE:-}
       WIFI_INVITADOS_PORTAL: ${WIFI_INVITADOS_PORTAL:-}
+      UNIFI_API_KEY: ${UNIFI_API_KEY:-}
     volumes:
       # Fuera del repositorio: config.yaml vive en el servidor (ruta habitual de ZimaOS)
       - /DATA/AppData/panel-cocina/config:/config:ro

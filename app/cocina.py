@@ -6,6 +6,8 @@
   con más de 150 W de media en 10 minutos. Con la media, el horno, que se enciende y se apaga solo para mantener la
   temperatura, no parece que se ha apagado. Aviso a la 1 h y aviso fuerte a las 2 h; de 0:00 a 6:00, aviso fuerte a
   los 15 min. Con un temporizador del panel en marcha no avisa: se da por hecho que alguien está cocinando.
+- Si hay un horno Bosch en Home Connect (app/bosch.py), se sabe si el horno está encendido sin adivinarlo: cuenta
+  como encendido aunque la media no llegue, y el aviso dice «el horno» o «la placa» según cuál sea.
 - Anuncios por el Echo: la única orden a Home Assistant fuera de la vista Casa, siempre con el mismo servicio y
   altavoz (config.yaml «cocina.anuncio») y con textos que pone el panel, nunca la tablet.
 """
@@ -76,7 +78,7 @@ def _minutes_text(m: float) -> str:
         return f"{m} minuto{'s' if m != 1 else ''}"
     h, r = divmod(m, 60)
     hours = f"{h} hora{'s' if h != 1 else ''}"
-    return f"{hours} y {r} minutos" if r else hours
+    return f"{hours} y {r} minuto{'s' if r != 1 else ''}" if r else hours
 
 
 class Kitchen:
@@ -91,6 +93,8 @@ class Kitchen:
         self.level = ""
         self.seen_level = ""          # el nivel que ya se ha dado por visto en la tablet
         self.announced_level = ""
+        self.oven = None              # () → {"encendido", "nombre", "temperatura"} del horno de Home Connect, o None
+        self.what = "placa u horno"   # qué está encendido: «horno», «placa» o «placa u horno» (sin Home Connect)
         self.status: dict = {"sensor": power_entity(), "error_sensor": None, "error_anuncio": None, "ultimo_anuncio": None}
         try:
             self.timers = json.loads(self.path.read_text(encoding="utf-8")).get("temporizadores", [])
@@ -192,10 +196,17 @@ class Kitchen:
         c = cfg()
         avg = self.average()
         now = self.clock()
-        if avg is not None and avg > float(c["umbral_w"]):
+        oven = self.oven() if self.oven else None
+        oven_on = bool(oven and oven["encendido"])
+        hot = avg is not None and avg > float(c["umbral_w"])
+        if oven is not None:
+            # Con el horno en Home Connect: si está encendido es el horno; si no y el circuito gasta, la placa
+            self.what = "horno" if oven_on else "placa"
+        if hot or oven_on:
             if self.on_since is None:
-                self.on_since = now - float(c["ventana_min"]) * 60  # lleva encendido desde el principio de la media
-        elif avg is not None:
+                # lleva encendido desde el principio de la media (o desde ahora, si solo lo dice Home Connect)
+                self.on_since = now - float(c["ventana_min"]) * 60 if hot else now
+        elif avg is not None or oven is not None:
             self.on_since, self.seen_level, self.announced_level = None, "", ""
         level = ""
         if self.on_since is not None and not self.running():
@@ -214,7 +225,8 @@ class Kitchen:
 
     def fogon_message(self) -> str:
         minutes = (self.clock() - (self.on_since or self.clock())) / 60
-        return f"Atención: la placa o el horno lleva encendido {_minutes_text(minutes)}."
+        quien = {"horno": "el horno", "placa": "la placa"}.get(self.what, "la placa o el horno")
+        return f"Atención: {quien} lleva encendido {_minutes_text(minutes)}."
 
     # ---------- Anuncios por el Echo ----------
 
@@ -283,6 +295,7 @@ class Kitchen:
                 "potencia_w": self.power,
                 "media_w": round(avg) if avg is not None else None,
                 "pausado_por_temporizador": self.on_since is not None and self.running(),
+                "que": self.what,
             },
         }
 
