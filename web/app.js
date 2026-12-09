@@ -17,6 +17,8 @@ const state = {
            seen: {}, notified: new Set(), fresh: new Set(), toastTimer: null },  // seen: hasta qué nota ha visto cada uno
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
   idleMs: 120_000, idleTimer: null,
+  importaHidden: new Set(),  // chips de «Ahora importa» quitados al tocarlos, hasta que el servidor los olvide
+  wifi: null, wifiAt: 0,     // wifi de invitados (null: sin configurar)
 };
 
 // ---------- Iconos (trazos de Lucide, licencia ISC) ----------
@@ -226,7 +228,7 @@ function lock() {
 
 function go(view) {
   state.view = view;
-  if (view === "casa") loadHouse();
+  if (view === "casa") { loadHouse(); loadWifi(); }
   if (view === "consumo") loadConsumption();
   if (view === "tareas") { loadMenu(); loadNotes(); markNotesSeen(); }
   else state.notes.fresh.clear();  // el resaltado de las nuevas dura lo que se está en Tareas
@@ -254,6 +256,7 @@ function setupRail() {
   $("me").addEventListener("click", lock);
   $("alerts").addEventListener("click", openAlerts);
   $("timer-fab").addEventListener("click", openTimers);
+  $("wifi").addEventListener("click", openWifi);
   // La tele en pequeño: ⤢ vuelve a TV, ✕ la quita. Y que siga al recuadro al girar, cambiar de tamaño o desplazarse.
   $("tv-player").querySelector('[data-mini="open"]').addEventListener("click", () => go("tv"));
   $("tv-player").querySelector('[data-mini="close"]').addEventListener("click", stopTV);
@@ -1228,6 +1231,44 @@ function renderHoyBottom() {
   $("energy-mini").onclick = () => go("energia");
 }
 
+// ---------- Ahora importa (docs/AHORA.md) ----------
+// Lo que pide atención ahora: algo va mal (rojo), algo ha terminado (verde), algo está a punto (ámbar). Solo sale
+// lo que aplica; sin nada, la franja no ocupa sitio. Con «vista», al tocarlo se abre esa vista; sin ella, se quita.
+
+const IMPORTA_TINT = { mal: "#D9483B", termino: "#2E9E5B", viene: "#E08A00" };
+
+function importaHTML(list, inside) {
+  return list.map((c) => {
+    // En el bloqueo no se puede ir a ninguna vista: solo se pueden quitar los que se quitan
+    const tag = inside || !c.vista ? "button" : "span";
+    return `<${tag} class="imp" ${tag === "button" ? `data-imp="${esc(c.id)}"` : ""} style="--tint:${IMPORTA_TINT[c.tipo] || "#6E6358"}">
+      <span class="e">${esc(c.emoji)}</span><span class="tx">${esc(c.texto)}</span>${c.vista ? "" : '<span class="x" aria-label="Quitar">✕</span>'}</${tag}>`;
+  }).join("");
+}
+
+function renderImporta() {
+  const all = state.home?.importa || [];
+  const ids = new Set(all.map((c) => c.id));
+  state.importaHidden = new Set([...state.importaHidden].filter((id) => ids.has(id)));
+  const list = all.filter((c) => !state.importaHidden.has(c.id));
+  for (const [id, inside] of [["lock-importa", false], ["importa", true]]) {
+    const el = $(id);
+    el.hidden = !list.length;
+    el.innerHTML = importaHTML(list, inside);
+    el.querySelectorAll("[data-imp]").forEach((b) => b.addEventListener("click", () => tapImporta(list.find((c) => c.id === b.dataset.imp))));
+  }
+}
+
+async function tapImporta(c) {
+  if (!c) return;
+  if (c.vista) { if (state.user) go(c.vista); return; }
+  state.importaHidden.add(c.id);  // fuera ya; si el servidor no lo encuentra (404), es que ya no estaba
+  renderImporta();
+  try {
+    await fetch("/api/ahora/visto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) });
+  } catch (e) { console.warn(e); }
+}
+
 // ---------- Calendario ----------
 
 function renderCalendar() {
@@ -1873,6 +1914,45 @@ function renderHouse() {
   }));
 }
 
+// ---------- Wifi de invitados (docs/WIFI.md) ----------
+
+async function loadWifi() {
+  if (state.wifiAt && Date.now() - state.wifiAt < 30 * 60_000) return renderWifi();
+  try {
+    const r = await fetch("/api/wifi", { cache: "no-store" });
+    state.wifi = r.ok ? await r.json() : null;  // 404: sin configurar, no se enseña
+    state.wifiAt = Date.now();
+  } catch (e) { console.warn(e); }
+  renderWifi();
+}
+
+function renderWifi() {
+  const el = $("wifi"), w = state.wifi;
+  el.hidden = !w;
+  if (!w) return;
+  // El SVG lo genera el servidor (segno): negro sobre blanco también en modo oscuro, para que la cámara lo lea
+  el.innerHTML = `<span class="wifi-qr">${w.svg}</span>
+    <span class="wifi-t"><span class="lbl">📶 WIFI DE INVITADOS</span><b>${esc(w.ssid)}</b>
+    ${w.portal ? `<span class="wifi-portal">Contraseña del portal: <b>${esc(w.portal)}</b></span>` : ""}
+    <small>${w.portal ? "Cámara del móvil y, en la página que se abre, la contraseña." : "Apunta con la cámara del móvil."} Toca para ampliar.</small></span>`;
+}
+
+function openWifi() {
+  const w = state.wifi;
+  if (!w) return;
+  $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E9E5B");
+  $("modal-cal").textContent = "WIFI DE INVITADOS";
+  $("modal-title").textContent = w.ssid;
+  $("modal-when").textContent = w.portal
+    ? "1. Apunta con la cámara del móvil y toca el aviso. 2. En la página que se abre, escribe la contraseña."
+    : "Apunta con la cámara del móvil y toca el aviso que sale.";
+  $("modal-extra").innerHTML = `<span class="wifi-big">${w.svg}</span>`
+    + (w.clave ? `<span class="wifi-key">Clave de la wifi: <b>${esc(w.clave)}</b></span>` : "")
+    + (w.portal ? `<span class="wifi-key">Contraseña del portal: <b>${esc(w.portal)}</b></span>` : "");
+  $("modal").hidden = false;
+  $("modal-close").focus();
+}
+
 // ---------- Consumo eléctrico ----------
 
 const watts = (w) => w == null ? "–" : w >= 1000 ? `${(w / 1000).toLocaleString(ES, { maximumFractionDigits: 2 })} kW` : `${Math.round(w)} W`;
@@ -2234,6 +2314,7 @@ function render() {
   tick();
   renderAlerts();
   renderLockWeather();
+  renderImporta();
   if (!state.user) return;
   switch (state.view) {
     case "hoy": renderBandWeather(); renderNext(); renderWeek(); renderHoyBottom(); break;

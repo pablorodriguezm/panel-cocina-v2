@@ -1,7 +1,9 @@
 """Panel de cocina: API de solo lectura para la tablet y la propia web.
 
 GET  /api/hogar           → lo común: tiempo, luz (y si calentar con gas o aire), calendario (y festivos, F1 y fútbol),
-                            recordatorios y coche
+                            recordatorios, coche y «Ahora importa» (docs/AHORA.md)
+POST /api/ahora/visto     → quita un chip de «Ahora importa» que se quita al tocarlo {id} (p. ej. «Lavavajillas terminado»)
+GET  /api/wifi            → QR de la wifi de invitados (docs/WIFI.md); 404 si no está configurada
 POST /api/recordatorios   → el Atajo del iPhone envía las listas de Recordatorios (cabecera X-Panel-Token)
 POST /api/recordatorios/recoger → el Atajo recoge lo pasado a la compra desde el panel (cabecera X-Panel-Token)
 GET  /api/menu?semana=0   → menú de la semana (0 esta, 1 la siguiente) y sus ingredientes
@@ -48,7 +50,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources
+from . import ahora, aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -130,7 +132,14 @@ async def lifespan(_: FastAPI):
     # Lo que mide el contador (Datadis): una vez al día, solo con DATADIS_USUARIO y DATADIS_CLAVE
     state["datadis"] = datadis.Datadis(None if DEMO else client)
     datadis_task = asyncio.create_task(state["datadis"].run()) if state["datadis"].configured() and not DEMO else None
+    # «Ahora importa»: la potencia de los aparatos de ahora.ciclos cada 30 s, para avisar al terminar un ciclo
+    state["cycles"] = ahora.Cycles(None if DEMO else ha)
+    if DEMO:
+        demo.finished_cycle(state["cycles"])
+    cycles_task = asyncio.create_task(state["cycles"].run()) if ahora.cycle_devices() and not DEMO else None
     yield
+    if cycles_task:
+        cycles_task.cancel()
     if datadis_task:
         datadis_task.cancel()
     charger_task.cancel()
@@ -189,18 +198,39 @@ def _check_token(given: str | None) -> None:
 
 @app.get("/api/hogar")
 async def home():
+    now = datetime.now(config.zone())
+    luz, car, weather = _energy_view(await state["prices"].get(), (await state["car"].get())["data"]), \
+        await state["car"].get(), await state["weather"].get()
     return {
-        "ahora": datetime.now(config.zone()).isoformat(timespec="seconds"),
-        "tiempo": await state["weather"].get(),
-        "luz": _energy_view(await state["prices"].get(), (await state["car"].get())["data"]),
+        "ahora": now.isoformat(timespec="seconds"),
+        "tiempo": weather,
+        "luz": luz,
         "calefaccion": await _heating(),
         "calendario": await state["calendar"].get(),
         "calendarios_extra": {"data": (await state["extra"].get())["data"], "stale": False, "error": None},
         "recordatorios": {"data": _lists(), "stale": False, "error": None},
-        "coche": await state["car"].get(),
+        "coche": car,
         "cargador": state["charger"].view(),
         "avisos": await _alerts(),
+        "importa": ahora.build(now, luz=luz["data"], car=car["data"], weather=weather["data"], cycles=state["cycles"]),
     }
+
+
+@app.post("/api/ahora/visto")
+async def now_seen(body: dict):
+    """Quita un chip de «Ahora importa» que se quita al tocarlo (de momento, los de «… terminado»)."""
+    if not state["cycles"].dismiss(str(body.get("id") or "")):
+        raise HTTPException(404, "Ese aviso ya no está")
+    return {"ok": True}
+
+
+@app.get("/api/wifi")
+async def guest_wifi():
+    """La wifi de invitados: nombre, clave y el QR en SVG para escanearlo con la cámara."""
+    data = wifi.view(DEMO)
+    if not data:
+        raise HTTPException(404, "Sin wifi de invitados: falta wifi_invitados.ssid en config.yaml o WIFI_INVITADOS_CLAVE")
+    return data
 
 
 async def _alerts() -> list[dict]:
@@ -302,6 +332,8 @@ async def health():
     car = (await state["car"].get())["data"] or {}
     out["coche_datos"] = {k: car.get(k) for k in ("bateria", "limite_carga", "enchufado", "en_casa", "ubicacion", "no_existen")}
     out["podcasts"] = state["podcasts"].status()
+    out["ahora_ciclos"] = {"aparatos": [d["entidad"] for d in ahora.cycle_devices()], "error": state["cycles"].error,
+                           "en_marcha": list(state["cycles"].track)}
     out["avisos"] = await _alerts()
     return out
 

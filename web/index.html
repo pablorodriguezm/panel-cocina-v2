@@ -18,6 +18,8 @@
       <div class="lock-clock" id="lock-clock">--:--</div>
       <div class="lock-date" id="lock-date"></div>
       <div class="lock-weather" id="lock-weather"></div>
+      <!-- «Ahora importa»: lo que pide atención ahora (docs/AHORA.md) -->
+      <div class="importa on-sky" id="lock-importa" hidden></div>
     </div>
     <div class="lock-bottom">
       <p class="lock-hint">¿Quién eres?</p>
@@ -40,6 +42,8 @@
           </header>
           <article class="next" id="next"></article>
         </div>
+        <!-- «Ahora importa»: solo sale cuando hay algo (docs/AHORA.md) -->
+        <div class="importa" id="importa" hidden></div>
         <div class="week" id="week"></div>
         <div class="hoy-bottom">
           <article class="card mini" id="commute"></article>
@@ -73,6 +77,8 @@
             <article class="card fill" id="rooms"></article>
           </div>
           <div class="col">
+            <!-- Wifi de invitados: QR para la cámara del móvil (docs/WIFI.md) -->
+            <button class="card wifi" id="wifi" hidden aria-label="Wifi de invitados"></button>
             <article class="card fill" id="music"></article>
           </div>
         </div>

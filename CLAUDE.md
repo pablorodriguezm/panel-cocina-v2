@@ -98,6 +98,14 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   en Portainer). Overcast no deja meter su web (X-Frame-Options: DENY), así que el servidor hace lo que su web:
   inicia sesión, lee catálogo y capítulos y guarda el progreso con `/podcasts/set_progress` (vía no oficial). El audio
   sigue sonando al cambiar de vista, con una pastilla 🎧 para pausar.
+- **«Ahora importa»** (app/ahora.py, `docs/AHORA.md`): chips en Hoy y en el bloqueo que solo salen cuando aplican,
+  por colores: rojo algo va mal (Tesla bajo y sin enchufar), verde algo ha terminado (lavavajillas o lavadora, con la
+  potencia de `ahora.ciclos` leída cada 30 s y un mínimo para que sea un ciclo de verdad), ámbar algo está a punto
+  (luz barata del lavavajillas o la lavadora, lluvia). Solo lee de HA. Los avisos de mantenimiento siguen en «Avisos».
+- **Wifi de invitados** (app/wifi.py, `docs/WIFI.md`): QR en Casa con segno para la red de invitados de UniFi, abierta
+  y con portal cautivo de contraseña fija: el QR solo conecta y la tarjeta enseña la contraseña del portal
+  (`WIFI_INVITADOS_PORTAL`). Nombre en config.yaml; si la red tuviera clave, `WIFI_INVITADOS_CLAVE`. Las dos llegan a
+  la tablet: solo de la red de invitados.
 - **Estructura como el marco original:** barra de navegación a la derecha (avatar, Hoy, Calendario, TV, Tiempo,
   Casa, Energía, Consumo, Tareas, Actualizar, Dormir y la hora) con una vista por sección. Las capturas de referencia están en
   github.com/pablorodriguezm/panel-cocina/tree/main/docs/capturas. No volver a una sola pantalla.
@@ -115,7 +123,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.

@@ -1,0 +1,67 @@
+# «Ahora importa»
+
+Una franja de chips en **Hoy** (debajo de la hora y de «Lo próximo») y en el **bloqueo** (debajo del tiempo) con lo
+que pide atención en este momento. Solo sale lo que aplica: sin nada, la franja no ocupa sitio.
+
+Sigue las cuatro preguntas de los paneles de pared que se usan de verdad: ¿algo va mal?, ¿ha terminado algo?, ¿viene
+algo? Por eso cada chip tiene un color:
+
+| Color | Tipo | Chips |
+|---|---|---|
+| Rojo | Algo va mal | 🔋 «Tesla al 22 % y sin enchufar» |
+| Verde | Algo ha terminado | 🍽️ «Lavavajillas terminado, hace 12 min» |
+| Ámbar | Algo está a punto | ⚡ «Luz barata en 10 min para lavavajillas y lavadora: 14:00–16:00» · ☔ «Lluvia a las 18:00 (70 %): paraguas» |
+
+Al tocar un chip se abre su vista (Energía o Tiempo). Los de «terminado» se quitan al tocarlos (también en el
+bloqueo, para quien pasa por delante); si nadie los toca, se van solos a las 3 horas. Los avisos de mantenimiento
+siguen en el botón «Avisos» de la barra: aquí solo va lo que importa a quien está en la cocina.
+
+## Cuándo sale cada uno
+
+- **Coche:** batería por debajo de `coche_bajo` (30 %), el coche dice que **no** está enchufado y no se sabe que esté
+  fuera de casa. Con el Tesla dormido (sin dato de enchufado) no sale.
+- **Luz barata:** desde `tramo_aviso_min` (15) minutos antes de que empiece el tramo de «Mejores horas» del
+  lavavajillas o la lavadora hasta 15 minutos después. El del coche no, que ya lo programa el cargador. Si los dos
+  tramos empiezan a la vez, van en un solo chip.
+- **Lluvia:** la primera hora de las próximas `lluvia.horas` (12) con probabilidad de al menos `lluvia.umbral` (60 %).
+- **Terminado:** los aparatos de `ahora.ciclos`, con un sensor de potencia en W en Home Assistant (un enchufe Shelly
+  o el circuito del cuadro). El servidor los lee cada 30 s:
+  - en marcha por encima de `umbral_w` (10 W);
+  - solo cuenta como ciclo si ha estado en marcha `minimo_min` (10) minutos en total: un piloto o un pico no avisan;
+  - terminado tras `pausa_min` (15) minutos seguidos por debajo del umbral. El lavavajillas tiene pausas largas a 0 W
+    durante el secado: con menos de 15 min avisaría a mitad. La lavadora, con 5 suele bastar.
+
+  El seguimiento vive en memoria: si el contenedor se reinicia a mitad de un ciclo, ese ciclo no avisa.
+
+## Configuración
+
+Todo es opcional (`config/config.example.yaml`). Sin la sección `ahora:` salen coche, luz y lluvia con los valores de
+arriba; 0 quita cada uno. Los aparatos de `ciclos` no tienen valor por defecto.
+
+```yaml
+ahora:
+  coche_bajo: 30
+  tramo_aviso_min: 15
+  lluvia: {umbral: 60, horas: 12}
+  terminado_dura_h: 3
+  ciclos:
+    - {entidad: sensor.lavavajillas_potencia, nombre: Lavavajillas, emoji: "🍽️"}
+    - {entidad: sensor.lavadora_potencia, nombre: Lavadora, emoji: "🧺", pausa_min: 5}
+```
+
+## Por dentro
+
+- `app/ahora.py`: cada chip sale de una función con los datos que ya tiene el panel (luz, coche, tiempo) y de
+  `Cycles`, que sigue la potencia de los aparatos. Solo lee de Home Assistant, nunca le da órdenes.
+- Llegan a la tablet en `GET /api/hogar` (clave `importa`), cada minuto como el resto. `POST /api/ahora/visto {id}`
+  quita un «terminado».
+- `/api/salud` → `ahora_ciclos`: aparatos configurados, los que están en marcha y el último error al leerlos.
+- En la demo (`PANEL_DEMO=1`) sale un «Lavavajillas terminado» de mentira.
+
+## Problemas
+
+| Qué pasa | Por qué | Qué hacer |
+|---|---|---|
+| «Terminado» a mitad de ciclo | Una pausa del programa es más larga que `pausa_min` | Subir `pausa_min` de ese aparato |
+| No avisa nunca | El sensor no está en W, o el ciclo no llega a `minimo_min` | Mirar `ahora_ciclos` en `/api/salud` y el sensor en HA |
+| Avisa sin haberlo puesto | El aparato tira más de `umbral_w` en espera | Subir `umbral_w` |

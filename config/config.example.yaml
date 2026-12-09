@@ -181,6 +181,26 @@ energia:
     - {id: lavavajillas, nombre: Lavavajillas, emoji: "🍽️", horas: 2, kwh: 0.65}
     - {id: lavadora, nombre: Lavadora, emoji: "🧺", horas: 2, kwh: 0.65}
 
+# «Ahora importa» (docs/AHORA.md): chips en Hoy y en el bloqueo que solo salen cuando aplican. Opcional: sin esta
+# sección salen el coche con poca batería, la lluvia y el tramo barato, con estos valores; 0 quita cada uno.
+ahora:
+  coche_bajo: 30             # % de batería por debajo del cual avisa si está en casa y sin enchufar
+  tramo_aviso_min: 15        # minutos antes de que empiece el tramo barato del lavavajillas o la lavadora
+  lluvia: {umbral: 60, horas: 12}   # probabilidad mínima (%) y cuántas horas mira por delante
+  terminado_dura_h: 3        # lo que dura un «… terminado» si nadie lo toca
+  # Aparatos con sensor de potencia (W): avisa cuando terminan un ciclo de verdad
+  ciclos:
+    - {entidad: sensor.lavavajillas_potencia, nombre: Lavavajillas, emoji: "🍽️"}
+    - {entidad: sensor.lavadora_potencia, nombre: Lavadora, emoji: "🧺", pausa_min: 5}
+    # umbral_w: 10 (en marcha por encima) · minimo_min: 10 (ciclo de verdad) · pausa_min: 15 (terminado tras tanto parado)
+
+# Wifi de invitados (docs/WIFI.md): un QR en Casa. Pensado para la red de invitados de UniFi con portal cautivo:
+# wifi abierta y contraseña en el portal (WIFI_INVITADOS_PORTAL en Portainer, no aquí).
+wifi_invitados:
+  ssid: Casa invitados
+  cifrado: nopass            # abierta (lo normal con portal) · WPA (también WPA2/WPA3, clave en WIFI_INVITADOS_CLAVE) · WEP
+  # oculta: true             # si la red no se anuncia
+
 pantalla:
   # Vuelve a la pantalla de bloqueo tras estos segundos sin tocar.
   volver_al_bloqueo_s: 120
