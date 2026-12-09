@@ -88,3 +88,5 @@ PANEL_CONFIG=config/config.yaml PANEL_DEMO=1 uvicorn app.main:app --port 8090
 - Horario de pantalla (reloj nocturno con brillo bajo), con Fully Kiosk.
 - Marcar productos de la compra como comprados desde la tablet (el Atajo los completaría en Recordatorios).
 - Más cosas por persona: sus eventos destacados y sus recordatorios.
+
+Más ideas, sacadas de paneles comerciales y de la comunidad de Home Assistant, en [`docs/IDEAS.md`](docs/IDEAS.md).
