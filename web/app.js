@@ -13,7 +13,8 @@ const state = {
   pod: { lib: null, feed: null, ep: null, playing: false, busy: false, synced: 0, error: null },
   users: [], user: null, view: "hoy", home: null, house: null, power: null, trips: {}, list: null, weatherDay: null,
   pending: {}, busy: null, houseError: null,
-  notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null },
+  notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null,
+           seen: {}, notified: new Set(), fresh: new Set(), toastTimer: null },  // seen: hasta qué nota ha visto cada uno
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
   idleMs: 120_000, idleTimer: null,
 };
@@ -205,6 +206,8 @@ function enter(id) {
   $("main").hidden = false;
   go("hoy");
   loadTrips();
+  renderNotesBadge();
+  loadNotes();  // y si la otra persona ha dejado notas que no ha visto, el aviso
   resetIdle();
 }
 
@@ -214,7 +217,8 @@ function lock() {
   state.list = null;
   closeModal();
   closeNoteForm();
-  state.notes.draft = "";
+  hideNoteToast();
+  Object.assign(state.notes, { draft: "", notified: new Set(), fresh: new Set() });  // al volver a entrar, se avisa otra vez
   $("main").hidden = true;
   $("lock").hidden = false;
 }
@@ -223,7 +227,8 @@ function go(view) {
   state.view = view;
   if (view === "casa") loadHouse();
   if (view === "consumo") loadConsumption();
-  if (view === "tareas") { loadMenu(); loadNotes(); }
+  if (view === "tareas") { loadMenu(); loadNotes(); markNotesSeen(); }
+  else state.notes.fresh.clear();  // el resaltado de las nuevas dura lo que se está en Tareas
   if (view === "tv") loadTV();  // al salir de TV la tele no se para: se queda en pequeño (placePlayer)
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.dataset.view !== view; });
   placePlayer();
@@ -2017,7 +2022,7 @@ function renderNotes() {
   const notes = list.length ? `<div class="notes-grid">${list.map((x) => {
     const who = state.users.find((u) => u.id === x.autor);
     const asking = n.confirm === x.id;
-    return `<div class="postit" style="--n:${NOTE_TINT[x.color] || NOTE_TINT.amarillo}">
+    return `<div class="postit${n.fresh.has(x.id) ? " fresh" : ""}" style="--n:${NOTE_TINT[x.color] || NOTE_TINT.amarillo}">
       <p>${esc(x.texto)}</p>
       <div class="note-foot">${who ? `<span class="note-face" style="--c:${esc(who.color)}" title="${esc(who.nombre)}" aria-label="De ${esc(who.nombre)}">${initial(who)}</span>` : ""}
         <span class="note-by">${ago(x.creada, now)}</span>
@@ -2071,7 +2076,7 @@ async function notesCall(url, method, body = null) {
   let error = null;
   try {
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
-    if (r.ok) applyNotes(await r.json());
+    if (r.ok) { applyNotes(await r.json()); afterNotes(); }
     else error = (await r.json().catch(() => ({}))).detail || "No se ha podido guardar";
   } catch (e) { console.warn(e); error = "Sin conexión con el servidor"; }
   state.notes.busy = false;
@@ -2099,16 +2104,89 @@ async function removeNote(id) {
 }
 
 function applyNotes(d) {
-  state.notes.list = d.notas;
-  state.notes.colors = d.colores || [];
-  state.notes.max = d.max_texto || 300;
-  state.notes.error = null;
+  const n = state.notes;
+  n.list = d.notas;
+  n.colors = d.colores || [];
+  n.max = d.max_texto || 300;
+  n.error = null;
+  // Lo visto solo avanza: si llega una respuesta vieja, no vuelve a dar por nuevo lo que ya se ha visto aquí
+  for (const [u, t] of Object.entries(d.vistas || {})) n.seen[u] = Math.max(n.seen[u] || 0, t);
 }
 
 async function loadNotes() {
   try { applyNotes(await getJSON("/api/notas")); }
-  catch (e) { console.warn(e); }
-  if (state.user && state.view === "tareas") renderNotes();
+  catch (e) { console.warn(e); return; }
+  afterNotes();
+}
+
+function afterNotes() {
+  if (!state.user) return;
+  if (state.view === "tareas") { markNotesSeen(); renderNotes(); }  // si se están mirando, ya están vistas
+  renderNotesBadge();
+  maybeNoteToast();
+}
+
+// ---------- Notas nuevas de la otra persona: aviso al entrar y número en Tareas ----------
+
+// Las notas de otros que quien ha entrado aún no ha visto, de la más nueva a la más vieja
+function unreadNotes() {
+  const u = state.user, n = state.notes;
+  if (!u || !n.list) return [];
+  const since = n.seen[u.id] || 0;
+  return n.list.filter((x) => x.autor !== u.id && x.creada > since);
+}
+
+// Vistas hasta la más nueva que hay en pantalla (en el servidor, para que valga en todos los aparatos)
+function markNotesSeen() {
+  const n = state.notes, u = state.user;
+  const unread = unreadNotes();
+  if (!unread.length) return;
+  unread.forEach((x) => n.fresh.add(x.id));
+  const hasta = Math.max(...n.list.map((x) => x.creada));
+  n.seen[u.id] = Math.max(n.seen[u.id] || 0, hasta);
+  hideNoteToast();
+  renderNotesBadge();
+  fetch("/api/notas/vistas", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ usuario: u.id, hasta }) }).catch((e) => console.warn(e));
+}
+
+function renderNotesBadge() {
+  const b = document.querySelector('.nav[data-go="tareas"]');
+  if (!b) return;
+  const count = unreadNotes().length;
+  let em = b.querySelector(".badge");
+  if (!count) { em?.remove(); b.removeAttribute("aria-label"); return; }
+  if (!em) { em = document.createElement("em"); em.className = "badge"; b.append(em); }
+  em.textContent = count;
+  b.setAttribute("aria-label", `Tareas: ${count === 1 ? "una nota nueva" : `${count} notas nuevas`}`);
+}
+
+// Al entrar (o si llega una nota mientras se usa el panel), una vez por nota y por entrada
+function maybeNoteToast() {
+  const n = state.notes;
+  if (state.view === "tareas") return;
+  const unread = unreadNotes();
+  if (!unread.some((x) => !n.notified.has(x.id))) return;
+  unread.forEach((x) => n.notified.add(x.id));
+  const authors = [...new Set(unread.map((x) => x.autor))];
+  const who = authors.length === 1 ? state.users.find((u) => u.id === authors[0]) : null;
+  const newest = unread[0];
+  const title = (unread.length === 1 ? "Nota nueva" : `${unread.length} notas nuevas`) + (who ? ` de ${who.nombre}` : "");
+  const t = $("note-toast");
+  t.style.setProperty("--n", NOTE_TINT[newest.color] || NOTE_TINT.amarillo);
+  t.innerHTML = (who ? `<span class="note-face big" style="--c:${esc(who.color)}">${initial(who)}</span>` : `<span class="nt-ic">📌</span>`)
+    + `<div class="grow"><b>${esc(title)}</b><p>${esc(newest.texto)}</p></div>
+    <div class="nt-actions"><button class="k-btn" data-later>Luego</button><button class="k-btn main" data-see>Ver</button></div>`;
+  t.querySelector("[data-later]").onclick = hideNoteToast;
+  t.querySelector("[data-see]").onclick = () => go("tareas");
+  t.hidden = false;
+  clearTimeout(n.toastTimer);
+  n.toastTimer = setTimeout(hideNoteToast, 30_000);  // si nadie lo toca; el número en Tareas sigue
+}
+
+function hideNoteToast() {
+  clearTimeout(state.notes.toastTimer);
+  $("note-toast").hidden = true;
 }
 
 function setupNotes() {
@@ -2195,7 +2273,7 @@ async function start() {
   // La casa cambia más a menudo (alguien enciende el aire, cambia la canción): cada 15 s mientras se mira
   setInterval(() => { if (state.user && state.view === "casa") loadHouse(); }, 15_000);
   setInterval(() => { if (state.user && state.view === "consumo") loadConsumption(); }, 15_000);
-  setInterval(() => { if (state.user && state.view === "tareas") loadNotes(); }, 30_000);  // las del móvil
+  setInterval(() => { if (state.user) loadNotes(); }, 30_000);  // las del móvil: número en Tareas y aviso
   setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo

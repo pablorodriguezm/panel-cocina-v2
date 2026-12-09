@@ -574,6 +574,24 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .note-del { flex: none; min-width: 30px; height: 28px; padding: 0 8px; border-radius: 999px; font-size: 13px;
   color: var(--ink-soft); background: color-mix(in srgb, var(--n) 18%, transparent); }
 .note-del.ask { color: #fff; background: var(--red); font-weight: 600; }
+.postit.fresh { box-shadow: 0 0 0 2px var(--n); }  /* las que no se habían visto, mientras se está en Tareas */
+/* Notas nuevas de la otra persona: número en Tareas y aviso arriba (debajo del del fogón si salen los dos) */
+.nav { position: relative; }
+.nav .badge { position: absolute; top: 2px; right: 16px; min-width: 17px; height: 17px; border-radius: 999px; padding: 0 4px;
+  background: #E8A33D; color: #fff; font-size: 11px; font-weight: 600; font-style: normal; line-height: 17px; text-align: center; }
+.note-toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center;
+  gap: 12px; width: min(580px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px 12px 12px 14px; border-radius: 22px;
+  background: color-mix(in srgb, var(--n) 22%, var(--card)); color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--n) 45%, transparent), 0 10px 30px rgba(0, 0, 0, .22); }
+.k-banner:not([hidden]) ~ .note-toast { top: 76px; }
+.note-toast .grow { flex: 1; min-width: 0; }
+.note-toast b { display: block; font-size: 16px; font-weight: 600; }
+.note-toast p { margin: 2px 0 0; font-size: 14.5px; color: var(--ink-soft); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.note-face.big { width: 40px; height: 40px; font-size: 18px; }
+.nt-ic { font-size: 28px; flex: none; }
+.nt-actions { display: flex; gap: 8px; flex: none; }
+.note-toast .k-btn.main { background: #E8A33D; }
 /* Nueva nota: en una ventana arriba, lejos del teclado */
 .modal.top { align-items: start; padding-top: 40px; }
 .note-form h2 { margin: 0 0 12px; font-size: 22px; }
@@ -753,7 +771,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
   :root { --gap: 10px; }
   .nav span { display: none; }
   .nav { padding: 9px 0; }
-  .nav.alerts em { right: 2px; }
+  .nav.alerts em, .nav .badge { right: 2px; }
   .nav .i { width: 26px; height: 26px; }
   .card { padding: 14px 16px; }
   .band-clock { font-size: 64px; }

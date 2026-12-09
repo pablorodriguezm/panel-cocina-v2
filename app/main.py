@@ -20,6 +20,7 @@ POST /api/cocina/temporizadores/{id}/sumar → suma minutos {minutos}
 DELETE /api/cocina/temporizadores/{id}     → lo quita (o lo para si está sonando)
 POST /api/cocina/fogon/visto               → la tablet deja de sonar por el aviso actual del fogón
 GET  /api/notas           → el tablón de notas de Tareas; POST {texto, autor, color} deja una, DELETE /api/notas/{id} la quita
+POST /api/notas/vistas    → quien ha entrado ha visto las notas {usuario, hasta}: ya no se le avisa de ellas
 POST /api/copias/ok       → el stack «copias» avisa de que la copia de seguridad ha terminado (X-Panel-Token)
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
@@ -506,6 +507,17 @@ async def notes_add(request: Request):
         state["notes"].add(body.get("texto"), body.get("autor"), body.get("color"))
     except (ValueError, AttributeError) as e:
         raise HTTPException(400, str(e) or "Se esperaba {texto, autor, color}")
+    return state["notes"].view()
+
+
+@app.post("/api/notas/vistas")
+async def notes_seen(request: Request):
+    """Quien ha entrado ha visto el tablón, hasta la nota más nueva que tenía en pantalla (`hasta`)."""
+    try:
+        body = await request.json()
+        state["notes"].mark_seen(body.get("usuario"), body.get("hasta"))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise HTTPException(400, str(e) or "Se esperaba {usuario, hasta}")
     return state["notes"].view()
 
 

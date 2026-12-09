@@ -3,6 +3,9 @@
 Viven en el servidor (como los temporizadores), así que se ven igual en la tablet y en el móvil y siguen tras un
 reinicio. Cada nota guarda quién la dejó (el usuario que ha entrado), un color de pósit y cuándo. Solo se escriben y
 se quitan desde el panel: no van a Recordatorios ni a ningún otro sitio.
+
+También se guarda hasta qué nota ha visto cada uno («vistas»): al entrar, el panel avisa de las notas de la otra
+persona que aún no ha visto. Como está en el servidor, lo leído en el móvil ya no se avisa en la tablet.
 """
 from __future__ import annotations
 
@@ -26,15 +29,20 @@ class Store:
         self.path = path or DATA_PATH
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.notes: list[dict] = [n for n in data.get("notas", []) if isinstance(n, dict) and n.get("id")]
-        except (OSError, ValueError, AttributeError):
-            self.notes = []
+        except (OSError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        notes, seen = data.get("notas"), data.get("vistas")
+        self.notes: list[dict] = [n for n in notes if isinstance(n, dict) and n.get("id")] if isinstance(notes, list) else []
+        # Por usuario, la hora de la nota más nueva que ha visto
+        self.seen: dict[str, float] = ({str(k): float(v) for k, v in seen.items() if isinstance(v, (int, float))}
+                                       if isinstance(seen, dict) else {})
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".notas-")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"notas": self.notes}, f, ensure_ascii=False)
+            json.dump({"notas": self.notes, "vistas": self.seen}, f, ensure_ascii=False)
         os.replace(tmp, self.path)
 
     def add(self, texto, autor=None, color=None) -> dict:
@@ -59,7 +67,17 @@ class Store:
             raise KeyError(note_id)
         self._save()
 
+    def mark_seen(self, usuario, hasta=None) -> None:
+        """`usuario` ha visto el tablón hasta la nota creada a la hora `hasta` (la más nueva que tenía en pantalla; si
+        falta, hasta ahora). Con `hasta`, una nota que llegue mientras tanto sigue contando como nueva."""
+        if not usuario or not config.user(str(usuario)):
+            raise ValueError("Usuario desconocido")
+        until = time.time() if hasta is None else min(float(hasta), time.time())
+        if until > self.seen.get(str(usuario), 0):  # nunca hacia atrás (y un NaN no pasa)
+            self.seen[str(usuario)] = until
+            self._save()
+
     def view(self) -> dict:
         # Las más nuevas, primero
         return {"notas": sorted(self.notes, key=lambda n: n.get("creada", 0), reverse=True),
-                "colores": list(COLORES), "max_texto": MAX_TEXTO}
+                "vistas": dict(self.seen), "colores": list(COLORES), "max_texto": MAX_TEXTO}
