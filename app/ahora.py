@@ -5,7 +5,8 @@ Solo sale lo que aplica ahora; sin nada, la franja no ocupa sitio. Cada chip es
 - tipo: «mal» (algo va mal), «termino» (algo ha terminado) o «viene» (algo está a punto). Es el orden en que salen.
 - vista: la vista que abre al tocarlo («energia», «tiempo»…); None si al tocarlo se quita («visto»).
 
-Usa solo lo que el panel ya tiene (luz, coche, tiempo) y, para «terminado», la potencia de los aparatos de
+Usa solo lo que el panel ya tiene (luz, coche, tiempo), los electrodomésticos Bosch de Home Connect (app/bosch.py:
+en marcha, terminado, error, horno precalentado) y, para los aparatos que no van por Home Connect, la potencia de
 `ahora.ciclos` que lee el servidor cada 30 s.
 """
 from __future__ import annotations
@@ -165,7 +166,7 @@ class Cycles:
             mins = max(0, round((now - f["cuando"]).total_seconds() / 60))
             hace = "ahora mismo" if mins < 1 else f"hace {mins} min" if mins < 60 else f"hace {mins // 60} h {mins % 60:02d} min"
             out.append({"id": f"ciclo:{e}", "emoji": f["emoji"], "tipo": "termino", "vista": None,
-                        "texto": f"{f['nombre']} terminado, {hace}"})
+                        "texto": f"{f['nombre']}: ha terminado, {hace}"})
         return out
 
     def dismiss(self, chip_id: str) -> bool:
@@ -192,6 +193,16 @@ class Cycles:
             await asyncio.sleep(CADA_S)
 
 
-def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | None, cycles: Cycles) -> list[dict]:
-    chips = low_car(car) + cycles.chips(now) + cheap_window(luz, now) + rain(weather, now)
+def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | None, cycles: Cycles,
+          bosch=None) -> list[dict]:
+    """`bosch`: los electrodomésticos de Home Connect (app/bosch.py). Un aparato que se sigue por Home Connect no se
+    repite con su potencia de `ahora.ciclos` (la potencia queda de reserva si Home Connect no contesta)."""
+    cycle_chips = cycles.chips(now)
+    if bosch is not None:
+        from .bosch import _kind
+        covered = bosch.kinds()
+        names = {d["entidad"]: d["nombre"] for d in cycle_devices()}
+        cycle_chips = [c for c in cycle_chips if _kind(names.get(c["id"].removeprefix("ciclo:"), ""), set())[0] not in covered]
+        cycle_chips += bosch.chips(now)
+    chips = low_car(car) + cycle_chips + cheap_window(luz, now) + rain(weather, now)
     return sorted(chips, key=lambda c: ORDEN[c["tipo"]])

@@ -4,6 +4,7 @@ GET  /api/hogar           → lo común: tiempo, luz (y si calentar con gas o ai
                             recordatorios, coche y «Ahora importa» (docs/AHORA.md)
 POST /api/ahora/visto     → quita un chip de «Ahora importa» que se quita al tocarlo {id} (p. ej. «Lavavajillas terminado»)
 GET  /api/wifi            → QR de la wifi de invitados (docs/WIFI.md); 404 si no está configurada
+GET  /api/wifi/invitados  → quién espera en el portal de UniFi; POST /api/wifi/invitados/{id}/autorizar lo deja entrar
 POST /api/recordatorios   → el Atajo del iPhone envía las listas de Recordatorios (cabecera X-Panel-Token)
 POST /api/recordatorios/recoger → el Atajo recoge lo pasado a la compra desde el panel (cabecera X-Panel-Token)
 GET  /api/menu?semana=0   → menú de la semana (0 esta, 1 la siguiente) y sus ingredientes
@@ -51,7 +52,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -141,7 +142,17 @@ async def lifespan(_: FastAPI):
     if DEMO:
         demo.finished_cycle(state["cycles"])
     cycles_task = asyncio.create_task(state["cycles"].run()) if ahora.cycle_devices() and not DEMO else None
+    # Electrodomésticos Bosch (Home Connect): se descubren solos y se leen cada 30 s; el horno, también para el fogón
+    state["unifi"] = unifi.UniFi(demo=DEMO)
+    state["bosch"] = bosch.Bosch(None if DEMO else ha, announce=state["kitchen"].announce)
+    if not DEMO:  # en la demo el horno «encendido» acabaría haciendo sonar el aviso de horno olvidado
+        state["kitchen"].oven = state["bosch"].oven
+    if DEMO:
+        await demo.bosch(state["bosch"])
+    bosch_task = asyncio.create_task(state["bosch"].run()) if bosch.cfg()["activo"] and not DEMO else None
     yield
+    if bosch_task:
+        bosch_task.cancel()
     if cycles_task:
         cycles_task.cancel()
     if datadis_task:
@@ -213,14 +224,15 @@ async def home():
         "coche": car,
         "cargador": state["charger"].view(),
         "avisos": await _alerts(),
-        "importa": ahora.build(now, luz=luz["data"], car=car["data"], weather=weather["data"], cycles=state["cycles"]),
+        "importa": ahora.build(now, luz=luz["data"], car=car["data"], weather=weather["data"], cycles=state["cycles"], bosch=state["bosch"]),
     }
 
 
 @app.post("/api/ahora/visto")
 async def now_seen(body: dict):
     """Quita un chip de «Ahora importa» que se quita al tocarlo (de momento, los de «… terminado»)."""
-    if not state["cycles"].dismiss(str(body.get("id") or "")):
+    chip = str(body.get("id") or "")
+    if not (state["cycles"].dismiss(chip) or state["bosch"].dismiss(chip)):
         raise HTTPException(404, "Ese aviso ya no está")
     return {"ok": True}
 
@@ -231,7 +243,31 @@ async def guest_wifi():
     data = wifi.view(DEMO)
     if not data:
         raise HTTPException(404, "Sin wifi de invitados: falta wifi_invitados.ssid en config.yaml o WIFI_INVITADOS_CLAVE")
-    return data
+    return {**data, "unifi": state["unifi"].status()["configurado"]}
+
+
+@app.get("/api/wifi/invitados")
+async def guests_waiting():
+    """Los móviles que esperan en el portal de la red de invitados (con la consola UniFi configurada)."""
+    u = state["unifi"]
+    if not u.status()["configurado"]:
+        return {"configurado": False, "esperando": [], "error": None}
+    return {"configurado": True, "esperando": await u.waiting(), "error": u.error}
+
+
+@app.post("/api/wifi/invitados/{guest_id}/autorizar")
+async def guest_authorize(guest_id: str):
+    """«Dejar entrar»: autoriza en el portal de UniFi a un invitado que está esperando."""
+    u = state["unifi"]
+    if not u.status()["configurado"]:
+        raise HTTPException(404, "Sin consola UniFi: falta wifi_invitados.unifi.url o UNIFI_API_KEY")
+    try:
+        await u.authorize(guest_id)
+    except KeyError:
+        raise HTTPException(404, "Ese invitado ya no está esperando")
+    except (httpx.HTTPError, RuntimeError) as e:
+        raise HTTPException(502, f"UniFi: {unifi._describe(e)}")
+    return {"configurado": True, "esperando": await u.waiting(force=True), "error": u.error}
 
 
 async def _alerts() -> list[dict]:
@@ -242,7 +278,7 @@ async def _alerts() -> list[dict]:
                         shelly=state["shelly"].status, backups=state["backups"].status(),
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
                         podcasts=state["podcasts"].status(), charger=state["charger"].health(),
-                        meter=state["datadis"].health(),
+                        meter=state["datadis"].health(), bosch=state["bosch"], guests=state["unifi"].status(),
                         car=(await state["car"].get())["data"])
 
 
@@ -363,6 +399,8 @@ async def health():
     out["podcasts"] = state["podcasts"].status()
     out["ahora_ciclos"] = {"aparatos": [d["entidad"] for d in ahora.cycle_devices()], "error": state["cycles"].error,
                            "en_marcha": list(state["cycles"].track)}
+    out["bosch"] = state["bosch"].status()
+    out["unifi"] = state["unifi"].status()
     out["avisos"] = await _alerts()
     return out
 

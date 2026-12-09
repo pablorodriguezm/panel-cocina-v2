@@ -111,7 +111,7 @@ def test_cycle_finishes_after_a_long_enough_pause():
     end = run(c, end, [0, 0])
     [chip] = c.chips(end + timedelta(minutes=5))
     assert chip["id"] == "ciclo:sensor.lv" and chip["tipo"] == "termino" and chip["vista"] is None
-    assert chip["texto"].startswith("Lavavajillas terminado, hace")
+    assert chip["texto"].startswith("Lavavajillas: ha terminado, hace")
 
 
 def test_short_spikes_are_not_a_cycle():

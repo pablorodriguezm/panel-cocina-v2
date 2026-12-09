@@ -293,6 +293,28 @@ def meter() -> dict:
 
 
 def finished_cycle(cycles) -> None:
-    """«Ahora importa»: el lavavajillas de mentira acaba de terminar (el chip se quita al tocarlo)."""
-    cycles.done["sensor.lavavajillas_potencia"] = {"nombre": "Lavavajillas", "emoji": "🍽️",
+    """«Ahora importa»: la lavadora de mentira acaba de terminar (el chip se quita al tocarlo)."""
+    cycles.done["sensor.lavadora_potencia"] = {"nombre": "Lavadora", "emoji": "🧺",
                                                     "cuando": datetime.now(config.zone()) - timedelta(minutes=12)}
+
+
+async def bosch(b) -> None:
+    """Electrodomésticos Bosch de mentira: el lavavajillas termina en 25 min y el horno ya está a 180°; el
+    lavavajillas pide sal (sale en «Avisos»)."""
+    now = datetime.now(config.zone())
+    st = lambda e, state, **a: {"entity_id": e, "state": state, "attributes": a}  # noqa: E731
+    b.appliances = [
+        {"id": "demo-lv", "nombre": "Lavavajillas", "tipo": "lavavajillas", "emoji": "🍽️", "estado": "sensor.lv_estado",
+         "fin": "sensor.lv_fin", "eventos": {"sensor.lv_sal": "salt_nearly_empty"}},
+        {"id": "demo-ho", "nombre": "Horno", "tipo": "horno", "emoji": "🔥", "estado": "sensor.ho_estado",
+         "temperatura": "sensor.ho_temp", "eventos": {"sensor.ho_pre": "preheat_finished"}},
+    ]
+    b.mode = "demo"
+    await b.feed(now, {
+        "sensor.lv_estado": st("sensor.lv_estado", "run"),
+        "sensor.lv_fin": st("sensor.lv_fin", (now + timedelta(minutes=25)).isoformat()),
+        "sensor.lv_sal": st("sensor.lv_sal", "present", friendly_name="Lavavajillas Sal casi agotada"),
+        "sensor.ho_estado": st("sensor.ho_estado", "run"),
+        "sensor.ho_temp": st("sensor.ho_temp", "180"),
+        "sensor.ho_pre": st("sensor.ho_pre", "present"),
+    })
