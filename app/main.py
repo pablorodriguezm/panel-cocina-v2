@@ -150,7 +150,11 @@ async def lifespan(_: FastAPI):
     if DEMO:
         await demo.bosch(state["bosch"])
     bosch_task = asyncio.create_task(state["bosch"].run()) if bosch.cfg()["activo"] and not DEMO else None
+    # Una comprobación de Atresplayer al arrancar, para que salga en el registro sin esperar a abrir la TV
+    atres_task = asyncio.create_task(state["tv"].atres_check()) if not DEMO else None
     yield
+    if atres_task:
+        atres_task.cancel()
     if bosch_task:
         bosch_task.cancel()
     if cycles_task:

@@ -25,6 +25,7 @@ import base64
 import hashlib
 import hmac
 import ipaddress
+import logging
 import os
 import re
 import socket
@@ -35,6 +36,8 @@ from urllib.parse import quote, quote_plus, urljoin, urlsplit
 import httpx
 
 from . import config
+
+log = logging.getLogger("panel.tv")
 
 TDTCHANNELS = "https://raw.githubusercontent.com/LaQuay/TDTChannels/master/TELEVISION.md"
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
@@ -177,6 +180,14 @@ class TV:
                         problema=framing_problem(r.status_code, r.headers, str(r.url)))
         except httpx.HTTPError as e:
             seen.update(estado=None, problema=None, error=f"{e.__class__.__name__}: {e}"[:200])
+        # En el registro del contenedor (Portainer → Logs), para saber por qué no se ve sin abrir /api/salud
+        if seen.get("error"):
+            log.warning("Atresplayer %s: no se pudo comprobar su página de incrustar: %s", slug, seen["error"])
+        else:
+            (log.warning if seen["problema"] else log.info)(
+                "Atresplayer %s: %s · estado %s · final %s · X-Frame-Options %s · %s", slug,
+                seen["problema"] or "deja incrustar", seen["estado"], seen["final"], seen["x_frame_options"] or "-",
+                seen["frame_ancestors"] or "sin frame-ancestors")
         return seen
 
     def atres_status(self) -> dict:
