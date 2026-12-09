@@ -7,6 +7,7 @@ def tv_key_path(tmp_path, monkeypatch):
     from app import cocina, tv
     monkeypatch.setattr(tv, "KEY_PATH", tmp_path / "tv-clave.bin")
     monkeypatch.setattr(cocina, "DATA_PATH", tmp_path / "cocina.json")
-    from app import podcasts
+    from app import notas, podcasts
+    monkeypatch.setattr(notas, "DATA_PATH", tmp_path / "notas.json")
     monkeypatch.setattr(podcasts, "DATA_PATH", tmp_path / "overcast.json")
     monkeypatch.setattr(podcasts, "PINS_PATH", tmp_path / "podcasts-fijados.json")

@@ -110,7 +110,10 @@
 
       <div class="view" id="v-tareas" data-view="tareas" hidden>
         <div class="tareas">
-          <div class="col" id="lists"></div>
+          <div class="col">
+            <div class="col" id="lists"></div>
+            <article class="card fill" id="notes"></article>
+          </div>
           <article class="card fill" id="menu-list"></article>
           <article class="card fill" id="shopping"></article>
         </div>
@@ -145,6 +148,22 @@
       <p class="modal-extra" id="modal-extra"></p>
       <button class="modal-close" id="modal-close">Cerrar</button>
     </div>
+  </div>
+
+  <!-- Nueva nota del tablón (Tareas): arriba del todo, para que el teclado de la tablet no la tape -->
+  <div class="modal top" id="note-modal" hidden>
+    <form class="modal-card note-form" id="note-form" role="dialog" aria-modal="true" aria-labelledby="note-title">
+      <h2 id="note-title">Nueva nota</h2>
+      <textarea id="note-text" rows="3" placeholder="Escribe una nota…"></textarea>
+      <div class="note-tools">
+        <div class="note-colors" id="note-colors"></div>
+        <div class="note-actions">
+          <button type="button" class="note-cancel" id="note-cancel">Cancelar</button>
+          <button type="submit" class="note-save" id="note-save">Dejar nota</button>
+        </div>
+      </div>
+      <p class="note-error" id="note-error" hidden></p>
+    </form>
   </div>
 
   <!-- Temporizadores de cocina y aviso de fogón u horno olvidado (docs/COCINA.md): también sobre el bloqueo -->

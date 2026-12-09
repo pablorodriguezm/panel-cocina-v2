@@ -13,6 +13,7 @@ const state = {
   pod: { lib: null, feed: null, ep: null, playing: false, busy: false, synced: 0, error: null },
   users: [], user: null, view: "hoy", home: null, house: null, power: null, trips: {}, list: null, weatherDay: null,
   pending: {}, busy: null, houseError: null,
+  notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null },
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
   idleMs: 120_000, idleTimer: null,
 };
@@ -212,6 +213,8 @@ function lock() {
   state.user = null;
   state.list = null;
   closeModal();
+  closeNoteForm();
+  state.notes.draft = "";
   $("main").hidden = true;
   $("lock").hidden = false;
 }
@@ -220,7 +223,7 @@ function go(view) {
   state.view = view;
   if (view === "casa") loadHouse();
   if (view === "consumo") loadConsumption();
-  if (view === "tareas") loadMenu();
+  if (view === "tareas") { loadMenu(); loadNotes(); }
   if (view === "tv") loadTV();  // al salir de TV la tele no se para: se queda en pequeño (placePlayer)
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.dataset.view !== view; });
   placePlayer();
@@ -1993,6 +1996,128 @@ function renderLists() {
     : `<article class="card fill">${head("✅", "Tareas", "#3F7FD9")}<p class="empty">Añade más listas de Recordatorios en config.yaml.</p></article>`;
 }
 
+// ---------- Tareas: tablón de notas ----------
+
+const NOTE_TINT = { amarillo: "#F5C542", rosa: "#E8708A", verde: "#3BA55C", azul: "#3F7FD9" };
+
+function ago(ts, now) {
+  const d = new Date(ts * 1000);
+  const m = Math.floor((now - d) / 60_000);
+  if (m < 1) return "ahora";
+  if (m < 60) return `hace ${m} min`;
+  if (m < 24 * 60) return `hace ${Math.floor(m / 60)} h`;
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  return days === 1 ? "ayer" : d.toLocaleDateString(ES, days < 7 ? { weekday: "short", day: "numeric" } : { day: "numeric", month: "short" });
+}
+
+function renderNotes() {
+  const n = state.notes;
+  const now = new Date();
+  const list = n.list || [];
+  const notes = list.length ? `<div class="notes-grid">${list.map((x) => {
+    const who = state.users.find((u) => u.id === x.autor);
+    const asking = n.confirm === x.id;
+    return `<div class="postit" style="--n:${NOTE_TINT[x.color] || NOTE_TINT.amarillo}">
+      <p>${esc(x.texto)}</p>
+      <div class="note-foot">${who ? `<span class="note-face" style="--c:${esc(who.color)}" title="${esc(who.nombre)}" aria-label="De ${esc(who.nombre)}">${initial(who)}</span>` : ""}
+        <span class="note-by">${ago(x.creada, now)}</span>
+        <button class="note-del${asking ? " ask" : ""}" data-del="${esc(x.id)}" aria-label="Quitar la nota">${asking ? "¿Quitar?" : "✕"}</button></div>
+    </div>`;
+  }).join("")}</div>`
+    : `<p class="empty">${n.list ? "Ninguna nota. Toca «＋ Nota» para dejar un recado." : "Cargando…"}</p>`;
+  $("notes").innerHTML = head("📌", "Notas", "#E8A33D", (list.length ? `<span class="pill">${list.length}</span>` : "")
+    + `<button class="note-new" id="note-new">＋ Nota</button>`)
+    + (n.error ? `<p class="stale">${esc(n.error)}</p>` : "") + `<div class="scroll">${notes}</div>`;
+  $("note-new").onclick = openNoteForm;
+  // Quitar pide un segundo toque; si no llega en 4 s, se olvida
+  $("notes").querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
+    clearTimeout(n.confirmTimer);
+    if (n.confirm === b.dataset.del) { removeNote(b.dataset.del); return; }
+    n.confirm = b.dataset.del;
+    n.confirmTimer = setTimeout(() => { n.confirm = null; renderNotes(); }, 4000);
+    renderNotes();
+  });
+}
+
+function paintNoteColors() {
+  const n = state.notes;
+  const colors = n.colors.length ? n.colors : Object.keys(NOTE_TINT);
+  if (!colors.includes(n.color)) n.color = colors[0];
+  $("note-colors").innerHTML = colors.map((c) => `<button type="button" class="note-dot${c === n.color ? " on" : ""}"
+    data-color="${c}" style="--n:${NOTE_TINT[c] || NOTE_TINT.amarillo}" aria-label="Color ${c}" aria-pressed="${c === n.color}"></button>`).join("");
+  $("note-colors").querySelectorAll(".note-dot").forEach((b) => b.onclick = () => { n.color = b.dataset.color; paintNoteColors(); });
+}
+
+function openNoteForm() {
+  const n = state.notes;
+  n.confirm = null;
+  paintNoteColors();
+  $("note-text").maxLength = n.max;
+  $("note-text").value = n.draft;
+  $("note-error").hidden = true;
+  $("note-modal").hidden = false;
+  $("note-text").focus();
+}
+
+function closeNoteForm() {
+  $("note-modal").hidden = true;
+  if (document.activeElement === $("note-text")) $("note-text").blur();
+}
+
+// Devuelve null si ha ido bien o el texto del error
+async function notesCall(url, method, body = null) {
+  if (state.notes.busy) return "Espera un momento";
+  state.notes.busy = true;
+  let error = null;
+  try {
+    const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
+    if (r.ok) applyNotes(await r.json());
+    else error = (await r.json().catch(() => ({}))).detail || "No se ha podido guardar";
+  } catch (e) { console.warn(e); error = "Sin conexión con el servidor"; }
+  state.notes.busy = false;
+  return error;
+}
+
+async function addNote() {
+  const n = state.notes;
+  const texto = $("note-text").value.trim();
+  if (!texto || n.busy) return;
+  $("note-save").disabled = true;
+  const error = await notesCall("/api/notas", "POST", { texto, autor: state.user?.id, color: n.color });
+  $("note-save").disabled = false;
+  if (error) { $("note-error").textContent = error; $("note-error").hidden = false; return; }
+  n.draft = "";
+  closeNoteForm();
+  renderNotes();
+}
+
+async function removeNote(id) {
+  const n = state.notes;
+  n.confirm = null;
+  n.error = await notesCall(`/api/notas/${encodeURIComponent(id)}`, "DELETE");
+  renderNotes();
+}
+
+function applyNotes(d) {
+  state.notes.list = d.notas;
+  state.notes.colors = d.colores || [];
+  state.notes.max = d.max_texto || 300;
+  state.notes.error = null;
+}
+
+async function loadNotes() {
+  try { applyNotes(await getJSON("/api/notas")); }
+  catch (e) { console.warn(e); }
+  if (state.user && state.view === "tareas") renderNotes();
+}
+
+function setupNotes() {
+  $("note-form").addEventListener("submit", (e) => { e.preventDefault(); addNote(); });
+  $("note-cancel").addEventListener("click", closeNoteForm);
+  $("note-modal").addEventListener("click", (e) => { if (e.target === $("note-modal")) closeNoteForm(); });
+  $("note-text").addEventListener("input", (e) => { state.notes.draft = e.target.value; });
+}
+
 // ---------- Pintar ----------
 
 function render() {
@@ -2007,7 +2132,7 @@ function render() {
     case "casa": renderHouse(); break;
     case "energia": renderEnergy(); renderHeatCost(); renderCar(); renderTrips(); break;
     case "consumo": renderConsumption(); break;
-    case "tareas": renderLists(); renderMenuList(); break;
+    case "tareas": renderLists(); renderMenuList(); renderNotes(); break;
     case "tv": if (!state.tv.current) renderTV(); break;
   }
 }
@@ -2049,7 +2174,8 @@ async function start() {
   setupRail();
   $("modal-close").addEventListener("click", closeModal);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeNoteForm(); } });
+  setupNotes();
   tick();
   try {
     const info = await getJSON("/api/usuarios");
@@ -2069,6 +2195,7 @@ async function start() {
   // La casa cambia más a menudo (alguien enciende el aire, cambia la canción): cada 15 s mientras se mira
   setInterval(() => { if (state.user && state.view === "casa") loadHouse(); }, 15_000);
   setInterval(() => { if (state.user && state.view === "consumo") loadConsumption(); }, 15_000);
+  setInterval(() => { if (state.user && state.view === "tareas") loadNotes(); }, 30_000);  // las del móvil
   setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo

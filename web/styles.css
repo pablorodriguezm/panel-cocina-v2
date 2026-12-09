@@ -555,6 +555,42 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .due.from-panel { color: #E8604C; background: color-mix(in srgb, #E8604C 12%, transparent); }
 .due.late { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 
+/* --- Tareas: tablón de notas (pósits; el color se mezcla con la tarjeta y vale en claro y en oscuro) --- */
+/* La lista de la izquierda (Casa), a su tamaño y como mucho el 60 % de la columna; el resto, para las notas */
+#lists { flex: 0 1 auto; max-height: 60%; }
+.tareas > .col { min-width: 0; }  /* que «¿Quitar?» o una nota larga no ensanchen la columna */
+.note-new { flex: none; padding: 6px 13px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #B9771C;
+  background: color-mix(in srgb, #E8A33D 15%, transparent); }
+:root[data-theme="dark"] .note-new { color: #F0B65A; }
+/* Dos columnas a lo «tablón»: cada pósit, de su alto, sin huecos */
+.notes-grid { column-count: 2; column-gap: 10px; }
+.postit { break-inside: avoid; margin: 0 0 10px; background: color-mix(in srgb, var(--n) 22%, var(--card));
+  border-radius: 6px 6px 14px 6px; padding: 10px 12px 8px; box-shadow: 0 1px 0 color-mix(in srgb, var(--n) 35%, transparent); }
+.postit p { margin: 0 0 8px; font-size: 16.5px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-foot { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-soft); }
+.note-by { flex: 1; width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-face { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px;
+  font-weight: 700; color: #fff; background: var(--c); flex: none; }
+.note-del { flex: none; min-width: 30px; height: 28px; padding: 0 8px; border-radius: 999px; font-size: 13px;
+  color: var(--ink-soft); background: color-mix(in srgb, var(--n) 18%, transparent); }
+.note-del.ask { color: #fff; background: var(--red); font-weight: 600; }
+/* Nueva nota: en una ventana arriba, lejos del teclado */
+.modal.top { align-items: start; padding-top: 40px; }
+.note-form h2 { margin: 0 0 12px; font-size: 22px; }
+.note-form textarea { display: block; width: 100%; box-sizing: border-box; resize: none; font: inherit; font-size: 19px;
+  color: var(--ink); background: var(--highlight); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.note-form textarea:focus { outline: 2px solid #E8A33D; outline-offset: 0; }
+.note-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; margin-top: 14px; }
+.note-colors { display: flex; gap: 10px; }
+.note-actions { display: flex; gap: 10px; margin-left: auto; }  /* en el móvil bajan juntos a otra línea, a la derecha */
+.note-dot { width: 34px; height: 34px; border-radius: 50%; background: var(--n); flex: none; }
+.note-dot.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--n); }
+.note-cancel, .note-save { padding: 9px 18px; border-radius: 999px; font-size: 16px; font-weight: 600; }
+.note-cancel { color: var(--ink-soft); background: var(--highlight); }
+.note-save { color: #fff; background: #E8A33D; }
+.note-save:disabled { opacity: .5; }
+.note-error { margin: 10px 0 0; color: var(--red); font-size: 14px; }
+
 /* --- Menú semanal: al pie de cada día y la lista de ingredientes --- */
 .meals { margin-top: auto; display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left;
   border-top: 1px solid var(--highlight); padding-top: 6px; }
@@ -653,6 +689,8 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
   .view { height: auto; }
   .nav[data-action], .rail-clock { display: none; }  /* Actualizar y Dormir: en el móvil, recargar y el avatar */
   .card.fill { flex: none; overflow: visible; }
+  #lists { max-height: none; }
+  .modal.top { padding-top: 12px; }
   .scroll { overflow: visible; }
   /* Las barras miden en % de su caja: sin una altura fija, salían planas */
   .view .bars { flex: none; height: 170px; }
