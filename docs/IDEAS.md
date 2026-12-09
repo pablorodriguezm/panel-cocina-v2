@@ -4,8 +4,8 @@ Recopilación (diciembre de 2026) de lo mejor que hacen los paneles de cocina co
 Cozyla, Mango), los paneles de pared de la comunidad de Home Assistant y los gestores de cocina autoalojados (Mealie,
 Grocy, KitchenOwl), filtrado por lo que este panel **todavía no tiene** y adaptado a su forma de trabajar.
 
-Nada de esto está decidido. Las ideas que chocan con algo de «Decisiones» en `CLAUDE.md` lo dicen en la columna
-«Decidir antes».
+Nada de esto está decidido, salvo lo marcado como **hecho**. Las ideas que chocan con algo de «Decisiones» en
+`CLAUDE.md` lo dicen en la columna «Decidir antes».
 
 Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 
@@ -13,12 +13,12 @@ Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 
 | # | Idea | Nivel | Esfuerzo | Decidir antes |
 |---|---|---|---|---|
-| 1 | «Ahora importa»: avisos que solo salen cuando tocan | 1 | M | — |
+| 1 | «Ahora importa»: avisos que solo salen cuando tocan (**hecho**) | 1 | M | — |
 | 2 | Pantalla nocturna y despertar por movimiento (pendiente) | 1 | S | — |
 | 3 | Fotos en el bloqueo y en los avatares (pendiente) | 1 | M | Synology o Immich |
 | 4 | Qué llevarse hoy, por persona | 1 | S | — |
 | 5 | Buenos días hablado | 1 | S | Nuevo texto del Echo |
-| 6 | QR de la wifi de invitados | 1 | S | — |
+| 6 | QR de la wifi de invitados (**hecho**) | 1 | S | — |
 | 7 | Captura mágica (foto → eventos, compra, platos) | 2 | L | Servicio externo de IA |
 | 8 | Modo cocina paso a paso | 2 | M | — |
 | 9 | Mantenimiento de la casa | 2 | M | — |
@@ -36,6 +36,11 @@ Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 ## Nivel 1: encajan ya, mucho efecto, poco coste
 
 ### 1. «Ahora importa»
+
+**Hecho** (PR #46, 9 de diciembre de 2026): `app/ahora.py`, detalle en `docs/AHORA.md`. Al final los chips van
+en `/api/hogar` (clave `importa`) y no en un `GET /api/ahora` aparte; de esta lista salieron el Tesla bajo y sin
+enchufar, el lavavajillas y la lavadora terminados (`ahora.ciclos`), la luz barata a punto y la lluvia en las próximas
+horas (no la del trayecto de cada uno). Copias y fuentes siguen solo en «Avisos».
 
 Una franja en **Hoy** (y una versión mínima en el bloqueo) con chips que **solo aparecen cuando aplican**, ordenados
 por las cuatro preguntas que propone el hilo del foro de Home Assistant: ¿algo va mal?, ¿viene algo?, ¿ha terminado
@@ -106,6 +111,10 @@ Dónde: `app/cocina.py` ya habla con `notify.alexa_media`; solo un texto nuevo y
 **Decidir antes:** CLAUDE.md fija que el Echo solo dice avisos de cocina y temporizadores; esto añade un texto.
 
 ### 6. QR de la wifi de invitados
+
+**Hecho** (PR #46, 9 de diciembre de 2026): `app/wifi.py`, detalle en `docs/WIFI.md`. La red de invitados de
+UniFi va abierta y con portal cautivo de contraseña fija, así que el QR solo conecta (`WIFI:T:nopass`) y la tarjeta
+enseña la contraseña del portal (`WIFI_INVITADOS_PORTAL`). Solo en Casa, no en el bloqueo.
 
 En Casa (y opcional en el bloqueo), un QR con la red de invitados para escanearlo con la cámara. Se genera en el
 servidor (formato `WIFI:T:WPA;S:…;P:…;;`) a partir de una variable de Portainer, para que la clave no esté en
