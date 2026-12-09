@@ -885,6 +885,14 @@ button.imp:active { transform: scale(.97); }
   .k-card { padding: 16px; gap: 10px; }
   .k-row .k-ic { font-size: 30px; }
   .modal-card { max-height: calc(100dvh - 24px); overflow-y: auto; }
+  /* Wifi de invitados: el QR a la izquierda y los textos a la derecha, para que quepa entero sin desplazar */
+  .modal-card:has(.wifi-big) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr;
+    column-gap: 24px; width: min(760px, 94vw); padding: 20px 24px; }
+  .modal-card:has(.wifi-big) > * { grid-column: 2; }
+  .modal-card:has(.wifi-big) .modal-extra { display: contents; }
+  .modal-card:has(.wifi-big) .wifi-big { grid-column: 1; grid-row: 1 / span 6; width: min(300px, calc(100dvh - 64px)); margin: 0; }
+  .modal-card:has(.wifi-big) .wifi-key { text-align: left; }
+  .modal-card:has(.wifi-big) .modal-close { grid-row: 6; align-self: end; }
 }
 
 /* En oscuro, los días pasados y las sombras se notan menos: un borde fino separa las tarjetas del fondo */
