@@ -186,6 +186,31 @@ async def house(ha: HomeAssistant) -> dict | None:
     return house_mod.build(await ha.states(ids))
 
 
+async def music_state(ha: HomeAssistant) -> dict | None:
+    """El estado crudo del Echo de la cocina, para «Sonando ahora» (se pide a menudo: solo esa entidad)."""
+    from . import house as house_mod
+    entity = house_mod.music_entity()
+    return (await ha.states([entity]))[entity] if entity else None
+
+
+MAX_COVER = 2 * 1024 * 1024
+
+
+async def music_cover(ha: HomeAssistant, st: dict | None) -> tuple[bytes, str] | None:
+    """La carátula de lo que suena, bajada por el servidor: la tablet nunca habla con Home Assistant."""
+    from . import house as house_mod
+    url = house_mod.picture_url(st, ha._base)
+    if not url:
+        return None
+    headers = ha._headers() if url.startswith(ha._base) else {}
+    r = await ha.client.get(url, headers=headers, timeout=TIMEOUT)
+    r.raise_for_status()
+    kind = r.headers.get("content-type", "image/jpeg").split(";")[0]
+    if not kind.startswith("image/") or len(r.content) > MAX_COVER:
+        return None
+    return r.content, kind
+
+
 async def house_history(ha: HomeAssistant) -> dict | None:
     """Historial de ayer y hoy de cada estancia de la casa (gráficas, «vs. ayer» y rangos de 24 h)."""
     import asyncio

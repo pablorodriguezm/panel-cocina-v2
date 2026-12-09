@@ -119,8 +119,17 @@ _HOUSE = {
                      [("sensor.entrada", "Entrada", 18.6, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]]
                     + [{"entidad": "sensor.h_ninos", "nombre": "H. Niños", "temp": 21.1, "icono": "🧸", "humedad": None,
                         "valvula": "climate.ninos"}],
-    "musica": {"nombre": "Echo Dot Cocina", "estado": "paused", "titulo": "Purple Rain", "artista": "Prince", "album": None, "volumen": 0.34},
+    "musica": {"nombre": "Echo Dot Cocina", "estado": "playing", "titulo": "Purple Rain", "artista": "Prince",
+               "album": "Purple Rain", "volumen": 0.34, "caratula": None},
 }
+
+
+async def music_state():
+    return _HOUSE["musica"]
+
+
+def music():
+    return dict(_HOUSE["musica"])
 
 
 def _clim(entity, name, mode, action, cur, target, presets=(), preset=None, modes=("auto", "off"), icon=None, hum=None):

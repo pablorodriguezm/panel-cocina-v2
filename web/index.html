@@ -21,8 +21,13 @@
       <!-- «Ahora importa»: lo que pide atención ahora (docs/AHORA.md) -->
       <div class="importa on-sky" id="lock-importa" hidden></div>
     </div>
+    <!-- «Sonando ahora»: lo que suena en el Echo de la cocina (sale solo mientras suena) -->
+    <div class="now-playing on-sky" id="lock-music" hidden></div>
     <div class="lock-bottom">
-      <p class="lock-hint">¿Quién eres?</p>
+      <p class="lock-hint" id="lock-hint">¿Quién eres?</p>
+      <!-- Arranque sin servidor: mientras no conteste, el reloj sigue y esto reintenta cada 3 s -->
+      <p class="lock-boot" id="boot" role="status" hidden><span class="spin" aria-hidden="true"></span>
+        <span><b>Conectando con el panel…</b><small id="boot-detail">Se reintenta cada 3 s</small></span></p>
       <div class="avatars" id="avatars"></div>
       <p class="lock-power" id="lock-power"></p>
     </div>
@@ -49,6 +54,8 @@
           <article class="card mini" id="commute"></article>
           <article class="card mini" id="shop-mini"></article>
           <article class="card mini" id="energy-mini"></article>
+          <!-- «Sonando ahora»: sale cuando el Echo de la cocina suena y se va al parar -->
+          <article class="card mini music-mini" id="music-mini" hidden></article>
         </div>
       </div>
 
@@ -144,6 +151,13 @@
 
     <p class="offline" id="offline" hidden>Sin conexión con el servidor: se muestran los últimos datos.</p>
   </section>
+
+  <!-- Reloj nocturno (docs/TABLET.md): de noche, sobre el bloqueo; un toque o el movimiento lo quitan -->
+  <div class="night" id="night" hidden aria-label="Reloj nocturno">
+    <div class="night-clock" id="night-clock">--:--</div>
+    <div class="night-date" id="night-date"></div>
+    <div class="night-extra" id="night-extra"></div>
+  </div>
 
   <!-- Detalle de una cita -->
   <div class="modal" id="modal" hidden>

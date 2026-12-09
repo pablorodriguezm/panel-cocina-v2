@@ -14,6 +14,7 @@ Es la única parte del panel que da órdenes a Home Assistant. Para que la table
 from __future__ import annotations
 
 import bisect
+import hashlib
 import re
 import unicodedata
 from datetime import datetime, time, timedelta, timezone
@@ -267,17 +268,40 @@ def build(states: dict[str, dict | None]) -> dict:
                           "valvula": linked, "exterior": bool(outdoor)})
     if temps:
         out["temperaturas"] = temps
-    music = c.get("musica") or {}
-    st = states.get(music.get("entidad")) if music.get("entidad") else None
-    if st:
-        a = st.get("attributes", {})
-        out["musica"] = {
-            "nombre": music.get("nombre") or a.get("friendly_name"),
-            "estado": st.get("state"),  # playing / paused / idle / unavailable
-            "titulo": a.get("media_title"), "artista": a.get("media_artist"), "album": a.get("media_album_name"),
-            "volumen": _num(a.get("volume_level")),
-        }
+    music = music_view(states.get(music_entity()) if music_entity() else None)
+    if music:
+        out["musica"] = music
     return out
+
+
+def music_entity() -> str | None:
+    return (cfg().get("musica") or {}).get("entidad")
+
+
+def music_view(st: dict | None) -> dict | None:
+    """El Echo de la cocina: en Casa y en «Sonando ahora» (Hoy y el bloqueo). «caratula» es una clave opaca de la
+    imagen de lo que suena (la dirección de HA lleva un token: no sale del servidor) o None si no hay."""
+    if not st:
+        return None
+    a = st.get("attributes", {})
+    pic = a.get("entity_picture")
+    return {
+        "nombre": (cfg().get("musica") or {}).get("nombre") or a.get("friendly_name"),
+        "estado": st.get("state"),  # playing / paused / idle / unavailable
+        "titulo": a.get("media_title"), "artista": a.get("media_artist"), "album": a.get("media_album_name"),
+        "volumen": _num(a.get("volume_level")),
+        "caratula": hashlib.sha1(pic.encode()).hexdigest()[:12] if isinstance(pic, str) and pic else None,
+    }
+
+
+def picture_url(st: dict | None, ha_base: str) -> str | None:
+    """Dirección de la carátula: la de HA («/api/media_player_proxy/…», relativa) o una absoluta de la integración."""
+    pic = (st or {}).get("attributes", {}).get("entity_picture")
+    if not isinstance(pic, str) or not pic:
+        return None
+    if pic.startswith("/"):
+        return ha_base.rstrip("/") + pic
+    return pic if pic.startswith(("http://", "https://")) else None
 
 
 def _round_step(value: float, step: float) -> float:

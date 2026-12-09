@@ -27,6 +27,7 @@ POST /api/copias/ok       → el stack «copias» avisa de que la copia de segur
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
 GET  /api/casa            → calefacción, aire, temperaturas y música
+GET  /api/musica          → «Sonando ahora»: lo que suena en el Echo de la cocina; GET /api/musica/caratula, su carátula
 GET  /api/casa/historial  → ayer y hoy de cada estancia: gráfica del día, «vs. ayer» y rango de 24 h
 GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy por horas
 POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
@@ -98,6 +99,9 @@ async def lifespan(_: FastAPI):
         return list((await ha.states(ids)).items()) if ids else []
     state["outdoor"] = Cached("exterior", 5 * 60, _outdoor)
     state["house"] = Cached("casa", 20, (lambda: demo.house()) if DEMO else (lambda: sources.house(ha)))
+    # «Sonando ahora»: solo el Echo, cada pocos segundos (también con la tablet bloqueada)
+    state["music"] = Cached("musica", 5, (lambda: demo.music_state()) if DEMO else (lambda: sources.music_state(ha)))
+    state["cover"] = None  # (clave, bytes, tipo) de la última carátula bajada
     state["house_history"] = Cached("casa-historial", 5 * 60,
                                     (lambda: demo.house_history()) if DEMO else (lambda: sources.house_history(ha)))
     # Consumo real del aire (circuito de climatización): cada 10 minutos
@@ -177,10 +181,7 @@ def _energy_view(cached: dict, car: dict | None = None) -> dict:
 
 @app.get("/api/usuarios")
 async def users():
-    pantalla = config.load().get("pantalla") or {}
-    mode = str(pantalla.get("modo_oscuro", "auto")).lower()
-    return {"usuarios": config.public_users(), "volver_al_bloqueo_s": int(pantalla.get("volver_al_bloqueo_s", 120)),
-            "modo_oscuro": mode if mode in ("auto", "siempre", "nunca") else "auto"}
+    return {"usuarios": config.public_users(), **config.screen()}
 
 
 def _lists() -> list[dict]:
@@ -260,6 +261,32 @@ async def home_house():
     return await state["house"].get()
 
 
+@app.get("/api/musica")
+async def music_now():
+    """«Sonando ahora» (Hoy y el bloqueo): lo que suena en el Echo de la cocina."""
+    c = await state["music"].get()
+    return {**c, "data": demo.music() if DEMO else house.music_view(c["data"])}
+
+
+@app.get("/api/musica/caratula")
+async def music_picture():
+    """La carátula de lo que suena ahora; ?v=<clave> solo sirve para que la tablet no use una copia vieja."""
+    st = (await state["music"].get())["data"]
+    view = None if DEMO else house.music_view(st)
+    key = (view or {}).get("caratula")
+    if not key:
+        raise HTTPException(404, "No hay carátula")
+    if not state["cover"] or state["cover"][0] != key:
+        try:
+            got = await sources.music_cover(state["ha"], st)
+        except (httpx.HTTPError, RuntimeError) as e:
+            raise HTTPException(502, f"Carátula: {e}")
+        if not got:
+            raise HTTPException(404, "No hay carátula")
+        state["cover"] = (key, *got)
+    return Response(state["cover"][1], media_type=state["cover"][2], headers={"Cache-Control": "max-age=86400"})
+
+
 @app.get("/api/casa/historial")
 async def home_house_history():
     return await state["house_history"].get()
@@ -296,6 +323,8 @@ async def house_command(action: str, request: Request):
     except ValueError as e:
         raise HTTPException(400, str(e))
     state["house"].invalidate()
+    if action == "musica":
+        state["music"].invalidate()
     return await state["house"].get()
 
 

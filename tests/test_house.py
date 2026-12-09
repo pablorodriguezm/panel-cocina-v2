@@ -314,3 +314,43 @@ def test_outdoor_sensors_are_marked(tmp_path, monkeypatch):
     out = house.build(st)
     assert [(t["nombre"], t["exterior"]) for t in out["temperaturas"]] == \
         [("Cocina", False), ("Terraza", True), ("Galería", True), ("Patio", False)]
+
+
+def test_music_view_hides_the_picture_url_and_picture_url_is_absolute():
+    st = {"entity_id": "media_player.echo", "state": "playing",
+          "attributes": {"media_title": "Purple Rain", "entity_picture": "/api/media_player_proxy/media_player.echo?token=SECRETO&cache=1"}}
+    view = house.music_view(st)
+    assert view["nombre"] == "Cocina" and view["estado"] == "playing"
+    assert view["caratula"] and "SECRETO" not in str(view)
+    assert house.picture_url(st, "http://ha:8123/") == "http://ha:8123/api/media_player_proxy/media_player.echo?token=SECRETO&cache=1"
+    st["attributes"]["entity_picture"] = "https://m.media-amazon.com/images/I/x.jpg"
+    assert house.picture_url(st, "http://ha:8123") == "https://m.media-amazon.com/images/I/x.jpg"
+    assert house.music_view(st)["caratula"] != view["caratula"]  # otra canción, otra clave
+    st["attributes"]["entity_picture"] = "file:///etc/passwd"
+    assert house.picture_url(st, "http://ha:8123") is None
+    del st["attributes"]["entity_picture"]
+    assert house.music_view(st)["caratula"] is None and house.picture_url(st, "http://ha:8123") is None
+    assert house.music_view(None) is None
+
+
+def test_music_cover_sends_the_ha_token_only_to_home_assistant(monkeypatch):
+    import asyncio
+    import httpx
+    from app import sources
+    monkeypatch.setenv("HA_TOKEN", "tok")
+    monkeypatch.setattr(sources.HomeAssistant, "_base", property(lambda self: "http://ha:8123"))
+    seen = []
+
+    def handler(req):
+        seen.append((str(req.url), req.headers.get("authorization")))
+        return httpx.Response(200, content=b"img", headers={"content-type": "image/png"})
+
+    async def run(pic):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            st = {"entity_id": "media_player.echo", "state": "playing", "attributes": {"entity_picture": pic}}
+            return await sources.music_cover(sources.HomeAssistant(client), st)
+
+    assert asyncio.run(run("/api/media_player_proxy/media_player.echo?token=x")) == (b"img", "image/png")
+    assert asyncio.run(run("https://cdn.example/x.jpg")) == (b"img", "image/png")
+    assert seen == [("http://ha:8123/api/media_player_proxy/media_player.echo?token=x", "Bearer tok"),
+                    ("https://cdn.example/x.jpg", None)]

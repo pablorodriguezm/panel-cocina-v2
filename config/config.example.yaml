@@ -206,3 +206,9 @@ pantalla:
   volver_al_bloqueo_s: 120
   # auto: oscuro del atardecer al amanecer · siempre · nunca
   modo_oscuro: auto
+  # Reloj nocturno (docs/TABLET.md): en esta franja, tras «volver_al_bloqueo_s» en el bloqueo sin tocar, un reloj
+  # grande y tenue con el brillo bajo; el movimiento (cámara de Fully Kiosk) o un toque lo despiertan. Quita la línea
+  # para no tener noche.
+  noche: "23:30-7:00"
+  brillo_noche: 10          # brillo de la tablet de noche (Fully Kiosk: 0 a 255)
+  apagar_tras_min: 10       # de noche, sin movimiento ni toques, apaga la pantalla tras estos minutos (0: nunca)
