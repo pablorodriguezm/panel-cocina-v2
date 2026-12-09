@@ -83,3 +83,37 @@ def panel_token() -> str | None:
 def reminder_lists() -> list[str]:
     """Listas de Recordatorios que enseña el panel; la primera es la de la compra."""
     return [str(n) for n in (load().get("recordatorios") or {}).get("listas", ["Compra"])]
+
+
+def _minutes(text: str) -> int:
+    h, _, m = text.strip().partition(":")
+    h, m = int(h), int(m or 0)
+    if not (0 <= h <= 24 and 0 <= m < 60) or h * 60 + m > 24 * 60:
+        raise ValueError(text)
+    return (h * 60 + m) % (24 * 60)
+
+
+def screen() -> dict:
+    """Ajustes de pantalla para la tablet (sección «pantalla»). «noche: 23:30-7:00» enciende el reloj nocturno
+    (docs/TABLET.md); sin ella, o mal escrita, no hay noche: None. Minutos desde las 00:00."""
+    p = load().get("pantalla") or {}
+    mode = str(p.get("modo_oscuro", "auto")).lower()
+    night = None
+    raw = p.get("noche")
+    if isinstance(raw, str) and "-" in raw:
+        try:
+            start, end = (_minutes(x) for x in raw.split("-", 1))
+            night = {"desde": start, "hasta": end} if start != end else None
+        except ValueError:
+            night = None
+
+    def num(key, default, lo, hi):
+        try:
+            return max(lo, min(hi, int(p.get(key, default))))
+        except (TypeError, ValueError):
+            return default
+
+    return {"volver_al_bloqueo_s": num("volver_al_bloqueo_s", 120, 10, 24 * 3600),
+            "modo_oscuro": mode if mode in ("auto", "siempre", "nunca") else "auto",
+            "noche": night, "brillo_noche": num("brillo_noche", 10, 0, 255),
+            "apagar_tras_min": num("apagar_tras_min", 10, 0, 24 * 60)}

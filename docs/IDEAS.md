@@ -9,23 +9,26 @@ Nada de esto está decidido. Las ideas que chocan con algo de «Decisiones» en 
 
 Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 
+**Hechas:** 1 («Ahora importa», `docs/AHORA.md`), 2 (reloj nocturno, `docs/TABLET.md`), 6 (wifi de invitados,
+`docs/WIFI.md`), 10 («Sonando ahora») y 13 (arranque sin servidor, `docs/TABLET.md`).
+
 ## Resumen
 
 | # | Idea | Nivel | Esfuerzo | Decidir antes |
 |---|---|---|---|---|
-| 1 | «Ahora importa»: avisos que solo salen cuando tocan | 1 | M | — |
-| 2 | Pantalla nocturna y despertar por movimiento (pendiente) | 1 | S | — |
+| 1 | «Ahora importa»: avisos que solo salen cuando tocan (hecha) | 1 | M | — |
+| 2 | Pantalla nocturna y despertar por movimiento (hecha) | 1 | S | — |
 | 3 | Fotos en el bloqueo y en los avatares (pendiente) | 1 | M | Synology o Immich |
 | 4 | Qué llevarse hoy, por persona | 1 | S | — |
 | 5 | Buenos días hablado | 1 | S | Nuevo texto del Echo |
-| 6 | QR de la wifi de invitados | 1 | S | — |
+| 6 | QR de la wifi de invitados (hecha) | 1 | S | — |
 | 7 | Captura mágica (foto → eventos, compra, platos) | 2 | L | Servicio externo de IA |
 | 8 | Modo cocina paso a paso | 2 | M | — |
 | 9 | Mantenimiento de la casa | 2 | M | — |
-| 10 | «Sonando ahora» automático | 2 | S | — |
+| 10 | «Sonando ahora» automático (hecha) | 2 | S | — |
 | 11 | Aviso de timbre o de puerta | 2 | M | Si hay timbre en HA |
 | 12 | Cuentas atrás | 2 | S | — |
-| 13 | Arranque sin servidor y caché del shell | 3 | S | — |
+| 13 | Arranque sin servidor y caché del shell (hecha) | 3 | S | — |
 | 14 | Avisos al momento (SSE) | 3 | M | — |
 | 15 | Toque o desplazamiento en la tablet | 3 | S | — |
 | 16 | Presupuesto de avisos y silencio nocturno | 3 | S | — |

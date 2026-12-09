@@ -19,6 +19,9 @@ const state = {
   idleMs: 120_000, idleTimer: null,
   importaHidden: new Set(),  // chips de «Ahora importa» quitados al tocarlos, hasta que el servidor los olvide
   wifi: null, wifiAt: 0,     // wifi de invitados (null: sin configurar)
+  music: { data: null, lastPlaying: 0, busy: false },  // «Sonando ahora»: el Echo de la cocina
+  // Reloj nocturno (docs/TABLET.md): cfg {desde, hasta} en minutos desde las 00:00, o null sin noche
+  night: { cfg: null, brightness: 10, offMin: 10, inWindow: false, shown: false, off: false, last: Date.now(), saved: null },
 };
 
 // ---------- Iconos (trazos de Lucide, licencia ISC) ----------
@@ -182,6 +185,8 @@ function tick() {
   const [h, m] = hm(now).split(":");
   $("rail-clock").innerHTML = `<span>${h}</span><span>${m}</span>`;
   if (state.user && state.view === "hoy") renderNext();
+  renderNight(now);
+  nightCheck(now);
 }
 
 // ---------- Bloqueo, personas y navegación ----------
@@ -250,7 +255,7 @@ function setupRail() {
     b.addEventListener("click", () => {
       if (b.dataset.go) go(b.dataset.go);
       else if (name === "refresh") { loadHome(); loadTrips(); loadHouse(); loadConsumption(); }
-      else if (name === "sleep") lock();
+      else if (name === "sleep") { lock(); if (inNight(new Date())) showNight(); }
     });
   });
   $("me").addEventListener("click", lock);
@@ -293,6 +298,160 @@ function resetIdle() {
   clearTimeout(state.idleTimer);
   // Con la tele puesta no se vuelve a la pantalla de bloqueo
   if (state.user) state.idleTimer = setTimeout(() => (state.tv.playing || state.pod.playing ? resetIdle() : lock()), state.idleMs);
+}
+
+// ---------- «Sonando ahora» (el Echo de la cocina) ----------
+// Sale en Hoy (cuarta tarjeta abajo) y en el bloqueo mientras suena; en pausa se queda 3 min para poder reanudar.
+
+const MUSIC_GRACE_MS = 3 * 60_000;
+
+async function loadMusic() {
+  try {
+    const d = (await getJSON("/api/musica")).data;
+    if (!state.music.busy) state.music.data = d;
+    if (d?.estado === "playing") state.music.lastPlaying = Date.now();
+  } catch (e) { console.warn(e); }
+  renderNowPlaying();
+}
+
+// La carátula la baja el servidor (la tablet no habla con Home Assistant); sin ella, o si falla, la nota
+function coverHTML(m) {
+  return m?.caratula
+    ? `<img src="/api/musica/caratula?v=${encodeURIComponent(m.caratula)}" alt="" onerror="this.replaceWith('🎵')">`
+    : "🎵";
+}
+
+function nowPlayingVisible() {
+  const m = state.music.data;
+  if (!m || !m.titulo) return false;
+  return m.estado === "playing" || (m.estado === "paused" && Date.now() - state.music.lastPlaying < MUSIC_GRACE_MS);
+}
+
+function nowPlayingHTML(m, inHoy) {
+  const playing = m.estado === "playing";
+  const dis = state.music.busy ? "disabled" : "";
+  return `<div class="np-art">${coverHTML(m)}</div>
+    <div class="np-meta"><span class="np-lbl">${playing ? "🎵 SONANDO AHORA" : "⏸ EN PAUSA"}</span>
+      <b>${esc(m.titulo)}</b><span>${esc([m.artista, inHoy ? null : m.album].filter(Boolean).join(" · "))}</span></div>
+    <div class="np-ctl">
+      <button class="rb play" data-np="play_pause" aria-label="${playing ? "Pausar" : "Reproducir"}" ${dis}>${playing ? "⏸" : "▶"}</button>
+      <button class="rb" data-np="next" aria-label="Siguiente" ${dis}>⏭</button>
+    </div>`;
+}
+
+function renderNowPlaying() {
+  const m = state.music.data, show = nowPlayingVisible();
+  // Lo que ya está pintado no se repinta si no cambia: así la carátula no parpadea cada pocos segundos
+  const paint = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+  for (const [id, inHoy] of [["lock-music", false], ["music-mini", true]]) {
+    const el = $(id);
+    el.hidden = !show;
+    if (!show) continue;
+    paint(el, nowPlayingHTML(m, inHoy));
+    el.querySelectorAll("[data-np]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); musicCommand(b.dataset.np); }; });
+  }
+}
+
+async function musicCommand(accion) {
+  if (state.music.busy) return;
+  const m = state.music.data;
+  if (accion === "play_pause" && m) {  // al momento en la pantalla; lo de verdad llega con la respuesta
+    m.estado = m.estado === "playing" ? "paused" : "playing";
+    if (m.estado === "paused") state.music.lastPlaying = Date.now();
+  }
+  state.music.busy = true;
+  renderNowPlaying();
+  try {
+    const r = await fetch("/api/casa/musica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion }) });
+    if (r.ok) state.house = await r.json();
+  } catch (e) { console.warn(e); }
+  state.music.busy = false;
+  loadMusic();
+}
+
+// ---------- Reloj nocturno y despertar por movimiento (docs/TABLET.md) ----------
+// De noche, tras un rato en el bloqueo sin tocar, un reloj grande y tenue con el brillo bajo; sin movimiento ni
+// toques, la pantalla se apaga. El brillo, el apagado y el movimiento usan la API JavaScript de Fully Kiosk (objeto
+// «fully», que solo existe dentro de Fully); en otro navegador solo sale el reloj oscuro.
+
+function fullyCall(name, ...args) {
+  const f = window.fully;
+  if (!f || typeof f[name] !== "function") return undefined;
+  try { return f[name](...args); } catch (e) { console.warn(e); return undefined; }
+}
+
+function inNight(now) {
+  const n = state.night.cfg;
+  if (!n) return false;
+  const m = now.getHours() * 60 + now.getMinutes();
+  return n.desde < n.hasta ? m >= n.desde && m < n.hasta : m >= n.desde || m < n.hasta;
+}
+
+// Con algo en marcha no se duerme: la tele, un podcast, un temporizador o una alarma de cocina
+function screenBusy() {
+  return state.tv.playing || state.pod.playing || !!state.kitchen.data?.temporizadores?.length || !$("k-alert").hidden;
+}
+
+function showNight() {
+  const n = state.night;
+  if (n.shown) return;
+  n.shown = true;
+  const b = fullyCall("getScreenBrightness");
+  if (typeof b === "number" && b > n.brightness) n.saved = b;
+  fullyCall("setScreenBrightness", n.brightness);
+  closeModal();
+  renderNight(new Date());
+  $("night").hidden = false;
+}
+
+// Un toque, movimiento, una alarma o el final de la noche: pantalla encendida, brillo de antes y fuera el reloj
+function wakeScreen() {
+  const n = state.night;
+  n.last = Date.now();
+  if (n.off) { fullyCall("turnScreenOn"); n.off = false; }
+  if (!n.shown) return;
+  n.shown = false;
+  $("night").hidden = true;
+  if (n.saved != null) { fullyCall("setScreenBrightness", n.saved); n.saved = null; }
+}
+
+function nightCheck(now) {
+  const n = state.night;
+  if (!inNight(now)) {
+    if (n.inWindow) wakeScreen();  // se acaba la noche: la tablet se enciende sola por la mañana
+    n.inWindow = false;
+    return;
+  }
+  n.inWindow = true;
+  if (screenBusy()) { if (n.shown || n.off) wakeScreen(); return; }
+  const idle = Date.now() - n.last;
+  if (!n.shown && !state.user && idle >= state.idleMs) showNight();
+  if (n.shown && !n.off && n.offMin && idle >= n.offMin * 60_000 && window.fully) {
+    fullyCall("turnScreenOff");
+    n.off = true;
+  }
+}
+
+function renderNight(now) {
+  if (!state.night.shown) return;
+  $("night-clock").textContent = hm(now);
+  $("night-date").innerHTML = dateLine(now);
+  const w = weather();
+  $("night-extra").textContent = w ? `${wmo(w.current.weather_code, w.current.is_day)} ${Math.round(w.current.temperature_2m)}°` : "";
+}
+
+function setupNight() {
+  // Lo que se toca cuenta como actividad; el toque que quita el reloj no llega a lo de debajo (avatares)
+  document.addEventListener("pointerdown", () => { state.night.last = Date.now(); }, { capture: true, passive: true });
+  $("night").addEventListener("click", (e) => { e.stopPropagation(); wakeScreen(); });
+  // Movimiento ante la cámara (Fully Kiosk → Motion Detection): despierta; el reloj vuelve tras un rato sin nadie.
+  // Fully ejecuta el texto que se le pasa, así que llama a una función global.
+  window.panelMotion = () => wakeScreen();
+  fullyCall("bind", "onMotion", "window.panelMotion && window.panelMotion()");
+  // Si alguien enciende o apaga la pantalla con el botón, que el panel lo sepa
+  window.panelScreen = (on) => { state.night.off = !on; if (on) state.night.last = Date.now(); };
+  fullyCall("bind", "screenOn", "window.panelScreen && window.panelScreen(true)");
+  fullyCall("bind", "screenOff", "window.panelScreen && window.panelScreen(false)");
 }
 
 // ---------- Cocina: temporizadores y fogón olvidado ----------
@@ -421,6 +580,7 @@ function renderKitchenAlert() {
     banner.querySelector("[data-seen]").addEventListener("click", () => kitchenCall("/api/cocina/fogon/visto"));
   }
   const key = `${done.map((t) => t.id).join(",")}|${strong}|${soft}`;
+  if ((done.length || strong || soft) && key !== state.kitchen.ringing) wakeScreen();  // de noche, con la pantalla apagada
   if ((done.length || strong) && key !== state.kitchen.ringing) beep(done.length ? "timer" : "fire");
   else if (soft && key !== state.kitchen.ringing) beep("soft");
   state.kitchen.ringing = key;
@@ -1853,7 +2013,7 @@ function renderMusic(m) {
   const dis = na || state.busy ? "disabled" : "";
   $("music").innerHTML = head("🎵", "Música", "#8E5BC8") + `
     <div class="track">
-      <div class="art">🎵</div>
+      <div class="art">${coverHTML(m)}</div>
       <div class="meta"><b>${esc(m.titulo || "Nada sonando")}</b><span>${esc(m.artista || "")}</span>
         <small>${status} · ${esc(m.nombre)}</small></div>
     </div>
@@ -2361,19 +2521,45 @@ async function loadTrips() {
   render();
 }
 
+// ---------- Arranque sin servidor ----------
+// Si ZimaOS reinicia, la página no se queda en un error: el service worker guarda el shell (web/sw.js) y, mientras el
+// servidor no conteste, el bloqueo enseña la hora y «Conectando…» en el sitio de los avatares, reintentando cada 3 s.
+// Los service workers solo funcionan en https (o localhost): por http el panel arranca igual si el servidor está.
+
+function registerShell() {
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
+}
+
+async function waitForServer() {
+  for (let tries = 1; ; tries++) {
+    try {
+      const info = await getJSON("/api/usuarios");
+      $("boot").hidden = true;
+      return info;
+    } catch (e) {
+      console.warn(e);
+      $("boot").hidden = false;
+      $("boot-detail").textContent = tries < 3 ? "Se reintenta cada 3 s" : `Sin respuesta del servidor · intento ${tries}, cada 3 s`;
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+  }
+}
+
 async function start() {
   setupRail();
   $("modal-close").addEventListener("click", closeModal);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeNoteForm(); } });
   setupNotes();
+  setupNight();
+  registerShell();
   tick();
-  try {
-    const info = await getJSON("/api/usuarios");
-    state.users = info.usuarios;
-    state.idleMs = (info.volver_al_bloqueo_s || 120) * 1000;
-    state.darkMode = info.modo_oscuro;
-  } catch (e) { console.warn(e); $("offline").hidden = false; }
+  setInterval(tick, 10_000);  // el reloj sigue aunque el servidor aún no conteste
+  const info = await waitForServer();
+  state.users = info.usuarios;
+  state.idleMs = (info.volver_al_bloqueo_s || 120) * 1000;
+  state.darkMode = info.modo_oscuro;
+  Object.assign(state.night, { cfg: info.noche || null, brightness: info.brillo_noche ?? 10, offMin: info.apagar_tras_min ?? 10 });
   renderAvatars();
   ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
   // Al girar el móvil, la curva del tiempo se vuelve a dibujar al tamaño nuevo
@@ -2383,10 +2569,11 @@ async function start() {
   loadMenu();
   loadHouse();
   loadNotes();
-  setInterval(tick, 10_000);
+  loadMusic();
   // La casa cambia más a menudo (alguien enciende el aire, cambia la canción): cada 15 s mientras se mira
   setInterval(() => { if (state.user && state.view === "casa") loadHouse(); }, 15_000);
   setInterval(() => { if (state.user && state.view === "consumo") loadConsumption(); }, 15_000);
+  setInterval(loadMusic, 8_000);   // «Sonando ahora»: también en el bloqueo
   setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
   setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar

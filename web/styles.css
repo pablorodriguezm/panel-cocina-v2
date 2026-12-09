@@ -92,6 +92,40 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
   padding: 0 12px 0 9px; border-radius: 999px; background: #E8A33D; color: #fff; font-size: 18px; font-weight: 700; line-height: 1;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, .8), 0 4px 12px rgba(0, 0, 0, .22); }
 .lock-power { margin: 0; font-size: 18px; color: var(--sky-soft); min-height: 1.4em; }
+/* Arranque sin servidor: en el sitio de los avatares, mientras el servidor no conteste */
+.lock-boot { margin: 0; display: flex; align-items: center; gap: 16px; padding: 16px 22px; border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, .22); color: var(--sky-ink); }
+.lock-boot b { display: block; font-size: 22px; font-weight: 600; }
+.lock-boot small { display: block; font-size: 15px; color: var(--sky-soft); margin-top: 2px; }
+.lock-boot .spin { width: 28px; height: 28px; border-radius: 50%; flex: none; border: 3px solid rgba(255, 255, 255, .35);
+  border-top-color: var(--sky-ink); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#lock:has(#boot:not([hidden])) :is(#lock-hint, #avatars) { display: none; }
+
+/* «Sonando ahora» en el bloqueo: arriba a la derecha, donde no llega el reloj ni el botón ⏲️ */
+#lock { position: relative; }
+.now-playing { position: absolute; top: 7vh; right: 5vw; width: 400px; display: flex; align-items: center; gap: 14px;
+  padding: 12px 14px 12px 12px; border-radius: var(--r-lg); background: rgba(255, 255, 255, .28); color: var(--sky-ink); }
+.sky[data-sky="night"] .now-playing, .sky[data-sky="dusk"] .now-playing { background: rgba(255, 255, 255, .14); }
+.np-art { width: 84px; height: 84px; border-radius: 16px; flex: none; display: grid; place-items: center; font-size: 36px;
+  background: color-mix(in srgb, #8E5BC8 22%, transparent); overflow: hidden; }
+.np-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.np-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.np-meta .np-lbl { font-size: 12px; font-weight: 600; letter-spacing: .06em; opacity: .8; }
+.np-meta b { font-size: 19px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-meta span { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.np-ctl { display: flex; gap: 6px; flex: none; }
+.np-ctl .rb { width: 44px; height: 44px; font-size: 18px; background: rgba(255, 255, 255, .25); color: inherit; }
+.np-ctl .rb.play { background: #8E5BC8; color: #fff; }
+
+/* Reloj nocturno (docs/TABLET.md): siempre oscuro y tenue, por encima de todo salvo las alarmas de cocina */
+.night { position: fixed; inset: 0; z-index: 15; background: #0B0907; color: #8A7B6A; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; cursor: none; user-select: none; -webkit-user-select: none; }
+.night-clock { font-size: clamp(120px, 26vw, 340px); font-weight: 300; line-height: .9; letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums; }
+.night-date { font-size: 30px; color: #6A5E51; }
+.night-date b { font-weight: 500; color: #7D6F60; }
+.night-extra { font-size: 26px; color: #6A5E51; min-height: 1.3em; }
 
 /* --- Estructura: vistas + barra --- */
 #main { display: grid; grid-template-columns: 1fr 92px; }
@@ -187,6 +221,15 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .mini .big { font-size: 24px; font-weight: 600; margin-top: 8px; }
 .mini .big small { font-size: 15px; font-weight: 400; color: var(--ink-soft); }
 .mini .sub { font-size: 14px; color: var(--ink-soft); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* «Sonando ahora» en Hoy: una cuarta tarjeta abajo mientras suena el Echo de la cocina */
+.hoy-bottom:has(#music-mini:not([hidden])) { grid-template-columns: 1fr .9fr 1.15fr 1.35fr; }
+.music-mini { flex-direction: row; align-items: center; gap: 14px; padding: 14px; --tint: #8E5BC8; }
+.music-mini .np-art { width: 104px; height: 104px; }
+.music-mini .np-meta .np-lbl { color: var(--tint); opacity: 1; }
+.music-mini .np-meta span { color: var(--ink-soft); opacity: 1; }
+.music-mini .np-ctl { flex-direction: column; }
+.music-mini .np-ctl .rb { background: color-mix(in srgb, #8E5BC8 13%, transparent); color: #8E5BC8; }
+.music-mini .np-ctl .rb.play { background: #8E5BC8; color: #fff; }
 .energy-mini { display: flex; gap: 14px; align-items: flex-end; flex: 1; min-height: 0; margin-top: 6px; }
 .energy-mini .gauge { width: 104px; }
 .energy-mini .gauge svg { width: 104px; height: 58px; }
@@ -419,6 +462,8 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .track { display: flex; gap: 16px; align-items: center; margin: 6px 0 22px; }
 .art { width: 96px; height: 96px; border-radius: 20px; display: grid; place-items: center; font-size: 42px; flex: none;
   background: color-mix(in srgb, #8E5BC8 14%, transparent); }
+.art { overflow: hidden; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .meta b { font-size: 22px; font-weight: 600; line-height: 1.15; }
 .meta span { font-size: 17px; color: var(--ink-soft); }
@@ -900,3 +945,20 @@ button.imp:active { transform: scale(.97); }
 :root[data-theme="dark"] .nav.on { box-shadow: none; }
 :root[data-theme="dark"] .bar.past { opacity: .4; }
 body { transition: background-color .6s, color .6s; }
+
+/* «Sonando ahora» y reloj nocturno en el móvil */
+@media (orientation: portrait) {
+  .now-playing { position: static; width: auto; margin-top: 18px; }
+  .now-playing .np-art { width: 64px; height: 64px; font-size: 28px; }
+  .music-mini .np-ctl { flex-direction: row; }
+  .music-mini .np-art { width: 80px; height: 80px; }
+  .night-clock { font-size: 30vw; }
+  .night-date { font-size: 22px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .now-playing { top: 5vh; right: max(5vw, env(safe-area-inset-right, 0px)); width: 320px; padding: 8px 10px 8px 8px; }
+  .now-playing .np-art { width: 60px; height: 60px; font-size: 26px; }
+  .hoy-bottom:has(#music-mini:not([hidden])) { grid-template-columns: 1fr 1fr; height: auto; grid-auto-rows: 132px; }
+  .night-clock { font-size: 40vh; }
+  .night-date { font-size: 20px; }
+}

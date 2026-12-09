@@ -102,6 +102,18 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   por colores: rojo algo va mal (Tesla bajo y sin enchufar), verde algo ha terminado (lavavajillas o lavadora, con la
   potencia de `ahora.ciclos` leída cada 30 s y un mínimo para que sea un ciclo de verdad), ámbar algo está a punto
   (luz barata del lavavajillas o la lavadora, lluvia). Solo lee de HA. Los avisos de mantenimiento siguen en «Avisos».
+- **«Sonando ahora»** (app/house.py `music_view`, `GET /api/musica`): cuando suena el Echo de la cocina, una cuarta
+  tarjeta abajo en Hoy y otra arriba a la derecha en el bloqueo, con carátula, ⏯ y ⏭ (las mismas órdenes de música de
+  Casa); en pausa se queda 3 min y luego desaparece. La carátula la baja el servidor (`/api/musica/caratula`): la
+  dirección de HA lleva un token y la tablet solo recibe una clave opaca.
+- **Reloj nocturno** (web/app.js, `docs/TABLET.md`): en la franja `pantalla.noche` («23:30-7:00»), tras
+  `volver_al_bloqueo_s` en el bloqueo sin tocar, un reloj grande y tenue (#0B0907, fijo, no sigue el tema) con el
+  brillo a `brillo_noche`; un toque o el movimiento (cámara de Fully, `fully.bind('onMotion')`) lo quitan, y sin nadie
+  apaga la pantalla tras `apagar_tras_min`. Nunca con la tele, un podcast, un temporizador o una alarma de cocina (que
+  la despiertan). Al acabar la noche se enciende sola. Solo con la API JavaScript de Fully; fuera, solo el reloj.
+- **Arranque sin servidor** (web/sw.js): service worker con el shell (primero la red, la copia si no contesta en 6 s;
+  `/api/` nunca); mientras `/api/usuarios` no conteste, el bloqueo enseña la hora y «Conectando…» y reintenta cada 3 s.
+  Los service workers solo van por https (`https://panel.pablorodriguezm.es`) o localhost.
 - **Wifi de invitados** (app/wifi.py, `docs/WIFI.md`): QR en Casa con segno para la red de invitados de UniFi, abierta
   y con portal cautivo de contraseña fija: el QR solo conecta y la tarjeta enseña la contraseña del portal
   (`WIFI_INVITADOS_PORTAL`). Nombre en config.yaml; si la red tuviera clave, `WIFI_INVITADOS_CLAVE`. Las dos llegan a
@@ -146,5 +158,4 @@ del tema con la API de Outline (`documents.search` para encontrarla, `documents.
 - Tachar cosas de la compra desde la tablet (el Atajo las completaría en Recordatorios, como ya recoge lo que se
   pasa desde el menú): sin decidir.
 - Foto en los avatares y fotos del Synology en la pantalla de bloqueo.
-- Horario de pantalla y brillo con Fully Kiosk.
 - Más cosas por persona.
