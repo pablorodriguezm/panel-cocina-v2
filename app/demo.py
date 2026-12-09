@@ -281,3 +281,9 @@ def meter() -> dict:
     store.contract = {"p1": 4.5, "p2": 7.0}
     store.updated = datetime.now(config.zone()).replace(hour=8, minute=2).isoformat(timespec="seconds")
     return {**datadis.summary(store, today), "error": None}
+
+
+def finished_cycle(cycles) -> None:
+    """«Ahora importa»: el lavavajillas de mentira acaba de terminar (el chip se quita al tocarlo)."""
+    cycles.done["sensor.lavavajillas_potencia"] = {"nombre": "Lavavajillas", "emoji": "🍽️",
+                                                    "cuando": datetime.now(config.zone()) - timedelta(minutes=12)}
