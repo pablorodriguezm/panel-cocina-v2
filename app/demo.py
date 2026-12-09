@@ -114,8 +114,9 @@ async def commute(user_id: str) -> dict | None:
 
 _HOUSE = {
     "calefaccion": {"nombre": "Calefacción", "termostato": None, "valvulas": []},
-    "temperaturas": [{"entidad": e, "nombre": n, "temp": t, "icono": i, "humedad": None} for e, n, t, i in
-                     [("sensor.entrada", "Entrada", 13.7, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]]
+    "temperaturas": [{"entidad": e, "nombre": n, "temp": t, "icono": i, "humedad": None, "exterior": n == "Jardín"}
+                     for e, n, t, i in
+                     [("sensor.entrada", "Entrada", 18.6, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]]
                     + [{"entidad": "sensor.h_ninos", "nombre": "H. Niños", "temp": 21.1, "icono": "🧸", "humedad": None,
                         "valvula": "climate.ninos"}],
     "musica": {"nombre": "Echo Dot Cocina", "estado": "paused", "titulo": "Purple Rain", "artista": "Prince", "album": None, "volumen": 0.34},
@@ -212,7 +213,7 @@ async def house_history() -> dict:
             t += timedelta(minutes=10)
         out[entity] = history_summary(rows, now, zone, True)
     for i, c in enumerate(_HOUSE["temperaturas"]):
-        rows = [{"state": round(c["temp"] - (2.5 if c["nombre"] != "Cocina" else 0.8) * math.cos(((start + timedelta(minutes=10 * j)).hour - 15) / 24 * 2 * math.pi), 1),
+        rows = [{"state": round(c["temp"] - (6 if c.get("exterior") else 2.5 if c["nombre"] != "Cocina" else 0.8) * math.cos(((start + timedelta(minutes=10 * j)).hour - 15) / 24 * 2 * math.pi), 1),
                  "last_changed": (start + timedelta(minutes=10 * j)).astimezone(timezone.utc).isoformat()}
                 for j in range(int((now - start).total_seconds() // 600) + 1)]
         out[c["entidad"]] = history_summary(rows, now, zone, False)

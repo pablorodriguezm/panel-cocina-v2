@@ -99,7 +99,9 @@ casa:
       # - {entidad: climate.daikin, nombre: Daikin, corriente: switch.encendido_aire_acondicionado_switch_0}
   temperaturas:                              # sensores de las estancias sin válvula (también admiten icono y humedad)
     - {entidad: sensor.cocina_temperatura, nombre: Cocina}
-    - {entidad: sensor.terraza_temperatura, nombre: Terraza}
+    - {entidad: sensor.terraza_temperatura, nombre: Terraza}   # de fuera por el nombre: va aparte (o «exterior: true»)
+    # Un sensor de una habitación con válvula que se llama distinto en Netatmo: «valvula» para no repetirla
+    # - {entidad: sensor.h_rim_temperatura, nombre: H. Rim, valvula: climate.dormitorio_secundario}
   musica:
     entidad: media_player.echo_dot_cocina    # Alexa Media Player (o Sonos, HomePod…)
     nombre: Cocina

@@ -34,6 +34,8 @@ ICONS = [("salón", "🛋️"), ("salon", "🛋️"), ("sala", "🛋️"), ("dor
          ("niñ", "🧸"), ("diego", "🧸"), ("h. ", "🧸"), ("despacho", "💡"), ("estudio", "💡"), ("cocina", "🍲"),
          ("baño", "🛁"), ("aseo", "🛁"), ("entrada", "🧥"), ("recibidor", "🧥"), ("pasillo", "🚪"),
          ("terraza", "🪴"), ("jardín", "🪴"), ("jardin", "🪴"), ("exterior", "🌳"), ("garaje", "🚗")]
+# Estancias de fuera (por el nombre, o «exterior: true» en config.yaml): en «Temperaturas» van aparte, con su escala
+OUTDOOR = ("terraza", "jardin", "jardín", "exterior", "balcon", "balcón", "patio", "fuera", "calle")
 MUSIC_ACTIONS = {"play_pause": "media_play_pause", "next": "media_next_track", "previous": "media_previous_track"}
 
 
@@ -207,6 +209,11 @@ def room_key(name: str | None) -> str:
     return " ".join(words)
 
 
+def is_outdoor(name: str | None) -> bool:
+    low = (name or "").lower()
+    return any(w in low for w in OUTDOOR)
+
+
 def build(states: dict[str, dict | None]) -> dict:
     """Lo que pinta la vista Casa a partir de los estados de Home Assistant."""
     c = cfg()
@@ -255,8 +262,9 @@ def build(states: dict[str, dict | None]) -> dict:
         if st:
             name = t["nombre"] or st["attributes"].get("friendly_name")
             linked = (raw.get("valvula") if isinstance(raw, dict) else None) or by_key.get(room_key(name))
+            outdoor = raw.get("exterior") if isinstance(raw, dict) and "exterior" in raw else is_outdoor(name)
             temps.append({"entidad": t["entidad"], "nombre": name, "temp": _num(st.get("state")), **_extras(t, name, states),
-                          "valvula": linked})
+                          "valvula": linked, "exterior": bool(outdoor)})
     if temps:
         out["temperaturas"] = temps
     music = c.get("musica") or {}
@@ -363,9 +371,16 @@ def _utc(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
+GAP_MAX = timedelta(hours=1)  # un corte más corto (Netatmo se queda «unavailable» a ratos) no rompe la gráfica
+
+
 def _points(rows: list[dict], is_climate: bool) -> list[tuple[datetime, float | None, float | None, float]]:
-    """(momento, temperatura, consigna, potencia de calefacción 0-1) de cada cambio. Cada valor vale hasta el siguiente."""
-    out = []
+    """(momento, temperatura, consigna, potencia de calefacción 0-1) de cada cambio. Cada valor vale hasta el siguiente.
+
+    Huecos: un estado sin temperatura o sin consigna (el atributo no viene) sigue con el último valor; un corte
+    («unavailable») de menos de una hora no cuenta, y vale lo de antes. La consigna solo falta de verdad con la
+    habitación apagada (modo off)."""
+    raw = []
     for r in rows:
         try:
             # last_updated: cuándo cambió algo, también un atributo (la temperatura de una válvula lo es; su estado,
@@ -374,21 +389,46 @@ def _points(rows: list[dict], is_climate: bool) -> list[tuple[datetime, float | 
         except (TypeError, ValueError, AttributeError):
             continue
         st = r.get("state")
-        if is_climate:
+        if st in ("unavailable", "unknown", None):
+            raw.append((when, None, None, 0.0, True))
+        elif is_climate:
             a = r.get("attributes") or {}
-            if st in ("unavailable", "unknown"):
-                out.append((when, None, None, 0.0))
-                continue
             power = _num(a.get("heating_power_request"))
             heating = a.get("hvac_action") == "heating"
             # Netatmo da cuánto abre cada válvula (0-100); si no, calentar cuenta entero
             level = (min(100.0, max(0.0, power)) / 100 if power is not None else 1.0) if heating else 0.0
             if heating and power == 0:
                 level = 1.0
-            out.append((when, _num(a.get("current_temperature")), None if st == "off" else _num(a.get("temperature")), level))
+            sp = None if st == "off" else _num(a.get("temperature"))
+            raw.append((when, _num(a.get("current_temperature")), sp, level, False, st != "off"))
         else:
-            out.append((when, _num(st), None, 0.0))
-    out.sort(key=lambda p: p[0])
+            temp = _num(st)
+            raw.append((when, temp, None, 0.0, temp is None))
+    raw.sort(key=lambda p: p[0])
+    # Cortes cortos: fuera, para que siga valiendo el estado anterior
+    keep, i = [], 0
+    while i < len(raw):
+        if not raw[i][4]:
+            keep.append(raw[i])
+            i += 1
+            continue
+        j = i
+        while j < len(raw) and raw[j][4]:
+            j += 1
+        # el tramo sin conexión [i, j): fuera si hay datos antes y después y dura menos de GAP_MAX
+        if not (keep and j < len(raw) and raw[j][0] - raw[i][0] < GAP_MAX):
+            keep.extend(raw[i:j])
+        i = j
+    out, temp, sp = [], None, None
+    for p in keep:
+        if p[4]:
+            out.append((p[0], None, None, 0.0))
+            temp = sp = None
+            continue
+        temp = p[1] if p[1] is not None else temp
+        if is_climate:
+            sp = p[2] if p[2] is not None or not p[5] else sp
+        out.append((p[0], temp, sp if is_climate else None, p[3]))
     return out
 
 

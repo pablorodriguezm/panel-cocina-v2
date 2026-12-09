@@ -74,12 +74,20 @@ La columna de calefacción enseña una tarjeta por habitación (termostato y vá
 | Pausa / Reanudar | Termostato: `climate.set_hvac_mode` off. Válvulas de Netatmo (en HA no tienen off): consigna al mínimo (7 °C, manual). Reanudar: modo auto, el programa |
 | Boost | `climate.set_preset_mode` boost en esa habitación; tocarlo otra vez vuelve al programa (auto). Solo si `boost` está en `presets` |
 
-Arriba quedan los modos de toda la casa (Programa, Fuera, Antihielo). La tarjeta «Temperaturas» pone todas las
-estancias en la misma escala: barra clara del mínimo al máximo de las últimas 24 h, parte oscura donde ha estado la
-mitad del tiempo (cuartiles) y el punto, ahora (azul por debajo de 18 °C, terracota por encima). Tocar una estancia
+Arriba quedan los modos de toda la casa (Programa, Fuera, Antihielo). La tarjeta «Temperaturas» pone las estancias
+de dentro en una escala común y las de fuera (terraza, jardín, balcón, patio, exterior… por el nombre, o
+`exterior: true|false` en el sensor) aparte, con la suya, para que el frío de la terraza no aplaste las de dentro:
+barra clara del mínimo al máximo de las últimas 24 h, parte oscura donde ha estado la mitad del tiempo (cuartiles) y
+el punto, ahora (azul por debajo de 18 °C, terracota por encima). Tocar una estancia
 enseña su mínima, media y máxima, y en las que tienen válvula, «Ver ›» lleva a su tarjeta. Un sensor de una estancia
 que ya tiene válvula no se repite: se reconoce por el nombre («Habitación entrada» = «H. Entrada» = «Entrada») o se
-indica con `valvula: climate.x` en el sensor de `temperaturas`. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
+indica con `valvula: climate.x` en el sensor de `temperaturas`. Si Netatmo llama a la habitación de otra forma
+(«Dormitorio secundario» frente al sensor «H. Rim»), o se pone `valvula:` en el sensor, o se renombra la válvula
+(`valvulas: [auto, {entidad: climate.x, nombre: H. Rim}]`) y ya coinciden.
+
+En las gráficas, un corte de Netatmo de menos de una hora («unavailable») o un estado sin temperatura o sin consigna
+no rompe las líneas: sigue valiendo el último valor. Solo se ve el hueco si el corte dura más, y la consigna solo
+desaparece con la habitación apagada. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
 estancia sale de su nombre; se cambia con `icono:`.
 
 ## Consumo de la casa
