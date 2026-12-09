@@ -707,12 +707,17 @@ function tvChannel(id) {
   return (state.tv.channels || []).find((c) => c.id === id);
 }
 
+// La etiqueta pequeña de cada canal: de dónde sale («Mi lista» si Atresplayer no deja incrustar)
+function tvKind(c) {
+  const kind = { hls: "", atres: "Atresplayer", youtube: "YouTube", web: "Solo en su web" };
+  return c.via || (c.bloqueado ? kind.web : kind[c.tipo]);
+}
+
 function renderTV() {
   const chans = state.tv.channels || [];
   const tabList = [["abiertos", "Abiertos"], ...(state.tv.hasList ? [["lista", "Mi lista"]] : []),
     ...(state.tv.hasPod ? [["podcasts", "Podcasts"]] : [])];
   const tab = tabList.some(([k]) => k === state.tv.tab) ? state.tv.tab : "abiertos";
-  const kind = { hls: "", atres: "Atresplayer", youtube: "YouTube", web: "Solo en su web" };
   const tabs = tabList.length > 1 ? `<div class="tv-tabs">${tabList.map(([k, l]) =>
     `<button data-tvtab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>` : "";
   let body;
@@ -730,7 +735,7 @@ function renderTV() {
   } else {
     body = chans.length
       ? `<div class="scroll tv-chans">${chans.map((c) => `<button class="tv-chan${state.tv.current === c.id ? " on" : ""}${c.tipo === "web" || c.bloqueado ? " ext" : ""}" data-tv="${esc(c.id)}">
-          <b>${esc(c.nombre)}</b>${(c.bloqueado ? kind.web : kind[c.tipo]) ? `<small>${c.bloqueado ? kind.web : kind[c.tipo]}</small>` : ""}</button>`).join("")}</div>`
+          <b>${esc(c.nombre)}</b>${tvKind(c) ? `<small>${tvKind(c)}</small>` : ""}</button>`).join("")}</div>`
       : `<p class="empty">${esc(state.tv.error || "Cargando…")}</p>`;
   }
   $("tv-list").innerHTML = head("📺", "Canales", "#3F7FD9") + tabs + body;

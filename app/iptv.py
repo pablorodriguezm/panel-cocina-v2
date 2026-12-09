@@ -5,11 +5,16 @@ secretos. Nunca salen del servidor: la tablet recibe identificadores de canal y 
 por fichas opacas cualquier dirección que lleve la clave.
 
 Solo los canales en directo (`get_live_streams`), sin películas ni series. Se ven en HLS (`/live/u/c/<id>.m3u8`).
+
+`find()` busca un canal por su nombre: con él, Antena 3 y laSexta se ven desde «Mi lista» cuando Atresplayer no deja
+incrustar su reproductor (app/tv.py).
 """
 from __future__ import annotations
 
 import os
+import re
 import time
+import unicodedata
 from datetime import datetime, timezone
 
 import httpx
@@ -18,6 +23,36 @@ from urllib.parse import quote, quote_plus
 TIMEOUT = httpx.Timeout(30.0, connect=8.0)
 MAX_AGE_S = 6 * 3600
 RETRY_S = 10 * 60
+
+
+# Lo que las listas IPTV añaden al nombre de un canal y no lo distingue: país, calidad, códecs…
+NOISE = {"es", "esp", "spain", "espana", "hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "h264", "1080p", "720p",
+         "50fps", "backup", "vip", "plus", "tv", "directo", "live"}
+QUALITY = ["fhd", "hd", "1080p", "720p", "uhd", "4k", "sd"]  # preferencia al elegir entre varias versiones
+
+
+def _words(name: str) -> list[str]:
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.findall(r"[a-z0-9]+", plain)
+
+
+def core(name: str) -> str:
+    """«ES| LA SEXTA FHD» → «lasexta»: el nombre sin país, calidad ni símbolos, para comparar."""
+    return "".join(w for w in _words(name) if w not in NOISE)
+
+
+def best_match(name: str, streams: list[dict]) -> dict | None:
+    """El canal de la lista que es `name`: mismo nombre limpio (no vale «Antena 3 Internacional» por «Antena 3»);
+    entre varios, el de mejor calidad sin «backup», y si no, el primero."""
+    want = core(name)
+    if not want:
+        return None
+    same = [s for s in streams if core(s.get("n", "")) == want]
+    def rank(s):
+        words = _words(s.get("n", ""))
+        q = next((i for i, tag in enumerate(QUALITY) if tag in words), len(QUALITY))
+        return ("backup" in words, q)
+    return min(same, key=rank) if same else None
 
 
 def credentials() -> tuple[str, str, str] | None:
@@ -109,6 +144,15 @@ class IPTV:
 
     def listing(self) -> dict:
         return {"grupos": self.groups, "canales": self.streams, "error": self.error, "cuenta": self.account}
+
+    def find(self, name: str | int) -> dict | None:
+        """Un canal de la lista por su nombre (o su número, si se pone en config.yaml), o None."""
+        if not self.configured or not self.streams:
+            return None
+        if isinstance(name, int) or str(name).isdigit():
+            return next((s for s in self.streams if s["id"] == int(name)), None)
+        exact = next((s for s in self.streams if s["n"] == name), None)
+        return exact or best_match(str(name), self.streams)
 
     def stream_url(self, stream_id: int) -> str | None:
         """La dirección de la emisión (con la clave dentro: nunca se manda a la tablet)."""

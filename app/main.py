@@ -435,7 +435,13 @@ async def tv_channels():
     """Los canales de la pestaña TV, con su emisión (a través del intermediario), su reproductor incrustado o su web."""
     await state["tv"].refresh()
     await state["tv"].atres_check()
-    return {"canales": state["tv"].channels(), "error": state["tv"].list_error, "mi_lista": state["iptv"].configured,
+    if any(v.get("problema") for v in state["tv"].atres_status().values()):
+        # Antena 3 o laSexta tendrán que verse desde «Mi lista»: que esté leída, sin esperar más de 10 s
+        try:
+            await asyncio.wait_for(asyncio.shield(state["iptv"].refresh()), 10)
+        except asyncio.TimeoutError:
+            pass
+    return {"canales": state["tv"].channels(iptv=state["iptv"]), "error": state["tv"].list_error, "mi_lista": state["iptv"].configured,
             "podcasts": state["podcasts"].configured}
 
 
