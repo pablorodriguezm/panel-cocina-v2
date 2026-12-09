@@ -391,7 +391,10 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .pb .ic-b { color: var(--calor); letter-spacing: 0; font-size: 15px; }
 
 /* Temperaturas de todas las estancias en una escala común */
-.tr-scale { display: flex; justify-content: space-between; margin-left: 52%; font-size: 12px; color: var(--ink-soft); }
+.tr-scale { display: flex; align-items: flex-end; gap: 10px; padding-top: 6px; font-size: 12px; color: var(--ink-soft); }
+.tr-scale b { flex: 1; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.tr-scale div { position: relative; flex: none; width: calc(48% - 12px); height: 16px; margin: 0 12px 0 auto; font-variant-numeric: tabular-nums; }
+.tr-scale span { position: absolute; transform: translateX(-50%); }
 .trow { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--highlight); }
 .trow:last-child { border-bottom: 0; }
 .trow { cursor: pointer; }
@@ -405,12 +408,13 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .tr-who { flex: 1; min-width: 0; }
 .tr-who b { display: block; font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-who small { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.tr-bar { position: relative; flex: none; width: 48%; height: 22px; }
-.tr-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 8px; border-radius: 99px; background: var(--track); }
+.tr-bar { position: relative; flex: none; width: calc(48% - 12px); height: 22px; margin-right: 12px; }
+.tr-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 99px; background: var(--track); }
 .tr-bar i { position: absolute; border-radius: 99px; }
-.tr-bar .b1 { top: 0; height: 22px; background: color-mix(in srgb, var(--tone) 28%, transparent); }
-.tr-bar .b2 { top: 6px; height: 10px; background: color-mix(in srgb, var(--tone) 65%, transparent); }
-.tr-bar .dot { top: 2px; width: 18px; height: 18px; margin-left: -9px; background: var(--tone); box-shadow: 0 0 0 2px var(--card); }
+.tr-bar .tk { top: 2px; height: 18px; width: 1px; border-radius: 0; background: var(--highlight); }
+.tr-bar .b1 { top: 6px; height: 10px; min-width: 10px; background: color-mix(in srgb, var(--tone) 30%, transparent); }
+.tr-bar .b2 { top: 6px; height: 10px; min-width: 4px; background: color-mix(in srgb, var(--tone) 70%, transparent); }
+.tr-bar .dot { top: 3px; width: 16px; height: 16px; margin-left: -8px; background: var(--tone); box-shadow: 0 0 0 2.5px var(--card); }
 .tr-note { font-size: 12.5px; margin-top: 6px; }
 .track { display: flex; gap: 16px; align-items: center; margin: 6px 0 22px; }
 .art { width: 96px; height: 96px; border-radius: 20px; display: grid; place-items: center; font-size: 42px; flex: none;

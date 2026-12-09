@@ -47,7 +47,7 @@ def test_build_keeps_only_allowed_modes_and_presets():
     assert out["calefaccion"]["termostato"]["presets"][0]["nombre"] == "Programa"
     assert [m["id"] for m in out["aire"][0]["modos"]] == ["off", "heat", "cool"]  # dry no está en config
     assert out["aire"][0]["presets"] == []
-    assert out["temperaturas"] == [{"entidad": "sensor.cocina", "nombre": "Cocina", "temp": 22.8, "icono": "🍲", "humedad": None, "valvula": None}]
+    assert out["temperaturas"] == [{"entidad": "sensor.cocina", "nombre": "Cocina", "temp": 22.8, "icono": "🍲", "humedad": None, "valvula": None, "exterior": False}]
     assert out["calefaccion"]["valvulas"][0]["icono"] == "🛏️"
     assert [m["id"] for m in out["calefaccion"]["termostato"]["modos"]] == ["off"]  # sin auto: la tablet no enseña Pausa
     assert out["musica"]["titulo"] == "Purple Rain" and out["musica"]["volumen"] == 0.34
@@ -273,3 +273,44 @@ def test_pause_valve_without_off_goes_to_minimum_and_thermostat_uses_off():
     assert v["pausable"] and v["en_pausa"] and v["preset_nombre"] == "Manual"
     v = house.build({"climate.salon": st["climate.salon"], "climate.dormitorio": valve})["calefaccion"]["valvulas"][0]
     assert v["pausable"] and not v["en_pausa"]
+
+
+def test_history_short_outages_and_missing_attributes_do_not_break_the_lines():
+    """Netatmo se queda «unavailable» unos minutos a ratos, o manda un estado sin temperatura o sin consigna: la
+    gráfica no se corta (ni la temperatura ni la consigna). Un corte de más de una hora sí se ve."""
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=ZONE)
+    def row(h, m, state="auto", temp=20.0, sp=19.0):
+        a = {"hvac_action": "idle"}
+        if temp is not None:
+            a["current_temperature"] = temp
+        if sp is not None:
+            a["temperature"] = sp
+        return {"state": state, "last_updated": datetime(2026, 12, 9, h, m, tzinfo=ZONE).astimezone(timezone.utc).isoformat(),
+                "attributes": a}
+    rows = [row(0, 0), row(1, 5, "unavailable", None, None), row(1, 25),     # 20 min sin conexión
+            row(3, 0, temp=None, sp=21.0),                                   # sin temperatura: sigue la de antes
+            row(5, 0, temp=21.0, sp=None),                                   # sin consigna: sigue la de antes
+            row(7, 0, "off", 20.5, 7),                                       # apagada: sin consigna, de verdad
+            row(8, 0, temp=20.0, sp=19.0), row(9, 0, "unavailable", None, None),
+            row(10, 10, "unavailable", None, None), row(10, 30, temp=21.0)]     # el corte se mide desde su inicio
+    s = house.history_summary(rows, now, ZONE, True)
+    serie = s["serie"]
+    at = lambda h, m=0: serie[(h * 60 + m) // 10]  # noqa: E731
+    assert at(1, 10)[:2] == [20.0, 19.0]           # el corte corto no cuenta
+    assert at(3, 10)[:2] == [20.0, 21.0]
+    assert at(5, 10)[:2] == [21.0, 21.0]
+    assert at(7, 10)[:2] == [20.5, None]
+    assert at(9, 30)[:2] == at(10, 20)[:2] == [None, None]   # hora y media sin conexión: hueco
+    assert at(11)[:2] == [21.0, 19.0]
+
+
+def test_outdoor_sensors_are_marked(tmp_path, monkeypatch):
+    _set(tmp_path, monkeypatch, CFG.replace(
+        "temperaturas: [{entidad: sensor.cocina, nombre: Cocina}]",
+        "temperaturas: [{entidad: sensor.cocina, nombre: Cocina}, {entidad: sensor.terraza, nombre: Terraza},"
+        " {entidad: sensor.galeria, nombre: Galería, exterior: true}, {entidad: sensor.patio, nombre: Patio, exterior: false}]"))
+    st = {e: {"entity_id": e, "state": "12", "attributes": {}} for e in
+          ["sensor.cocina", "sensor.terraza", "sensor.galeria", "sensor.patio"]}
+    out = house.build(st)
+    assert [(t["nombre"], t["exterior"]) for t in out["temperaturas"]] == \
+        [("Cocina", False), ("Terraza", True), ("Galería", True), ("Patio", False)]

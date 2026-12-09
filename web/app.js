@@ -1736,32 +1736,44 @@ function renderAircon(list) {
   }).join("");
 }
 
-// Todas las estancias en una escala común: la barra clara va del mínimo al máximo de las últimas 24 h, la oscura
-// es donde ha estado la mitad del tiempo y el punto, la temperatura de ahora
+// Las estancias de dentro en una escala común, y las de fuera (terraza…) aparte con la suya, para que el frío de
+// fuera no aplaste las de dentro. La barra clara va del mínimo al máximo de las últimas 24 h, la oscura es donde ha
+// estado la mitad del tiempo y el punto, la temperatura de ahora
 function renderRooms(h) {
   const list = [h.calefaccion?.termostato, ...(h.calefaccion?.valvulas || [])].filter(Boolean)
     .map((c) => ({ id: c.entidad, nombre: c.nombre, icono: c.icono, temp: c.actual, valve: true }))
     // los sensores de una estancia con válvula no se repiten (el servidor dice a qué válvula pertenecen)
-    .concat((h.temperaturas || []).filter((t) => !t.valvula).map((t) => ({ id: t.entidad, nombre: t.nombre, icono: t.icono, temp: t.temp })));
+    .concat((h.temperaturas || []).filter((t) => !t.valvula).map((t) => ({ id: t.entidad, nombre: t.nombre, icono: t.icono, temp: t.temp, out: !!t.exterior })));
   if (!list.length) {
     $("rooms").innerHTML = head("🌡️", "Temperaturas", "#F5A623") + `<p class="empty">Añade sensores en config.yaml (casa → temperaturas).</p>`;
     return;
   }
-  const vals = list.flatMap((r) => { const g = roomHist(r.id)?.rango; return [r.temp, g?.min, g?.max]; }).filter((v) => v != null);
-  const lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1;
-  const pc = (v) => `${((v - lo) / (hi - lo) * 100).toFixed(1)}%`;
-  const span = (a, b) => `left:${pc(a)};width:calc(${pc(b)} - ${pc(a)})`;
-  $("rooms").innerHTML = head("🌡️", "Temperaturas", "#F5A623") + `
-    <div class="tr-scale"><span>${lo}°</span><span>${hi}°</span></div>
-    <div class="scroll">${list.map((r) => {
+  const group = (rows, title) => {
+    if (!rows.length) return "";
+    const vals = rows.flatMap((r) => { const g = roomHist(r.id)?.rango; return [r.temp, g?.min, g?.max]; }).filter((v) => v != null);
+    if (!vals.length) vals.push(18, 24);
+    // Escala con, como mucho, 5 tramos de 1, 2, 5 o 10 grados (si no, los números no caben)
+    const edges = (st) => [st * Math.floor((Math.min(...vals) - 0.5) / st), st * Math.ceil((Math.max(...vals) + 0.5) / st)];
+    const stepT = [1, 2, 5, 10].find((st) => { const [a, b] = edges(st); return (b - a) / st <= 5; }) || 10;
+    const [lo, hi] = edges(stepT);
+    const pc = (v) => `${((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * 100).toFixed(1)}%`;
+    const span = (a, b) => `left:${pc(a)};width:calc(${pc(b)} - ${pc(a)})`;
+    const ticks = [];
+    for (let v = lo; v <= hi; v += stepT) ticks.push(v);
+    // Las marcas de la escala, también como líneas finas detrás de cada barra
+    const grid = ticks.slice(1, -1).map((v) => `<i class="tk" style="left:${pc(v)}"></i>`).join("");
+    return `<div class="tr-scale">${title ? `<b>${title}</b>` : ""}<div>${ticks.map((v) => `<span style="left:${pc(v)}">${v}°</span>`).join("")}</div></div>
+      ${rows.map((r) => {
       const g = roomHist(r.id)?.rango;
       const tone = (r.temp ?? g?.media ?? 20) < COLD ? "var(--frio)" : "var(--calor)";
       const open = state.roomOpen?.has(r.id);
+      // la temperatura de ahora puede ser más nueva que el historial (se pide cada 5 min): la barra la incluye
+      const mn = g ? Math.min(g.min, r.temp ?? g.min) : null, mx = g ? Math.max(g.max, r.temp ?? g.max) : null;
       return `<div class="trow" data-trow="${esc(r.id)}" style="--tone:${tone}">
         <span class="tr-ic">${r.icono || "🌡️"}</span>
         <div class="tr-who"><b>${esc(r.nombre)}</b><small>${r.temp == null ? "–" : `${deg(r.temp)} °C`}</small></div>
-        <div class="tr-bar">
-          ${g ? `<i class="b1" style="${span(g.min, g.max)}"></i><i class="b2" style="${span(g.p25, g.p75)}"></i>` : ""}
+        <div class="tr-bar">${grid}
+          ${g ? `<i class="b1" style="${span(mn, mx)}"></i><i class="b2" style="${span(g.p25, g.p75)}"></i>` : ""}
           ${r.temp != null ? `<i class="dot" style="left:${pc(r.temp)}"></i>` : ""}
         </div>
       </div>
@@ -1770,7 +1782,11 @@ function renderRooms(h) {
             : `<small>Sin historial de las últimas 24 h</small>`}
         ${r.valve ? `<button class="tr-go" data-room="${esc(domId(r.id))}">Ver ›</button>` : ""}
       </div>` : ""}`;
-    }).join("")}</div>
+    }).join("")}`;
+  };
+  const inside = list.filter((r) => !r.out), outside = list.filter((r) => r.out);
+  $("rooms").innerHTML = head("🌡️", "Temperaturas", "#F5A623") + `
+    <div class="scroll">${group(inside, outside.length && inside.length ? "Dentro" : "")}${group(outside, "Fuera")}</div>
     <p class="note tr-note">Barra: mínima y máxima de las últimas 24 h; la parte oscura, donde ha estado la mitad del tiempo. Toca una estancia para ver los valores.</p>`;
   const sc = $("rooms").querySelector(".scroll");
   sc.querySelectorAll("[data-trow]").forEach((r) => r.addEventListener("click", () => {
