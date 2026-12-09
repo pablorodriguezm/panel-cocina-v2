@@ -6,6 +6,9 @@ Cada canal es de uno de estos tipos:
   (github.com/LaQuay/TDTChannels), que se revisa cada 6 h; si falla, se usa la de reserva. Se ve con hls.js a través
   del intermediario de abajo, porque casi ninguna cadena permite reproducir su emisión desde otra web (CORS).
 - atres: el reproductor oficial de Atresplayer incrustado (Antena 3, laSexta), con sus anuncios y su aviso de cookies.
+  Cada hora el servidor mira su página de incrustar (`atres_check`): si ya no existe o sus cabeceras prohíben meterla
+  en otra web (X-Frame-Options, CSP frame-ancestors), la tablet no enseña un recuadro negro sino el motivo y el botón
+  para abrirlo en Atresplayer, como Telecinco. Lo que ve sale en /api/salud → `tv_atresplayer`.
 - youtube: el directo de un canal de YouTube incrustado.
 - web: Mediaset prohíbe incrustar su reproductor; solo un botón para abrir su web.
 
@@ -17,6 +20,7 @@ app/iptv.py) no se mandan a la tablet ni firmadas: van cifradas (`?k=…`) con e
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -36,6 +40,9 @@ TDTCHANNELS = "https://raw.githubusercontent.com/LaQuay/TDTChannels/master/TELEV
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 LIST_MAX_AGE_S = 6 * 3600
+ATRES_EMBED = "https://www.atresplayer.com/embed/live/{slug}/"
+ATRES_WEB = "https://www.atresplayer.com/directos/{slug}/"
+ATRES_MAX_AGE_S = 3600
 KEY_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tv-clave.bin"
 
 # Los canales por defecto. «tdt»: nombre exacto en TDTChannels; «reserva»: la dirección si la lista no responde.
@@ -81,6 +88,28 @@ def parse_tdtchannels(markdown: str) -> dict[str, list[str]]:
     return out
 
 
+# ---------- Atresplayer: ¿deja incrustar? ----------
+
+def framing_problem(status: int, headers, final_url: str) -> str | None:
+    """Por qué la página de incrustar de Atresplayer no se verá dentro del panel, o None si no hay motivo claro.
+    Solo cuenta lo seguro: un 404/410, una redirección fuera de /embed/ o cabeceras que prohíben incrustar. Otros
+    errores (403 a un servidor de fuera de España, 5xx) no bastan para dar el canal por perdido."""
+    if status in (404, 410):
+        return f"Atresplayer ha quitado su página para incrustar ({status})"
+    if status < 400 and "/embed/" not in urlsplit(final_url).path:
+        return "Atresplayer ya no deja incrustar su directo (redirige a su web)"
+    xfo = (headers.get("x-frame-options") or "").strip().lower()
+    if xfo in ("deny", "sameorigin"):
+        return "Atresplayer ya no deja incrustar su directo en otras webs (X-Frame-Options)"
+    for directive in (headers.get("content-security-policy") or "").split(";"):
+        parts = directive.split()
+        if parts and parts[0].lower() == "frame-ancestors":
+            sources = [x.strip("'\"").lower() for x in parts[1:]]
+            if not any(x in ("*", "https:") or "pablorodriguezm" in x for x in sources):
+                return "Atresplayer ya no deja incrustar su directo en otras webs (CSP frame-ancestors)"
+    return None
+
+
 # ---------- Seguridad del intermediario ----------
 
 def _is_public(host: str) -> bool:
@@ -124,6 +153,34 @@ class TV:
         self.fetched_at = 0.0
         self.list_error: str | None = None
         self.secrets: list[str] = []
+        self.atres: dict[str, dict] = {}  # slug → lo que se vio en su página de incrustar
+        self.atres_at = 0.0
+
+    async def atres_check(self, force: bool = False) -> None:
+        """Mira, como mucho una vez por hora, si las páginas de incrustar de Atresplayer siguen dejando hacerlo."""
+        if not force and time.time() - self.atres_at < ATRES_MAX_AGE_S:
+            return
+        self.atres_at = time.time()
+        slugs = sorted({c["slug"] for c in channels_config() if c.get("tipo") == "atres" and c.get("slug")})
+        for slug, seen in zip(slugs, await asyncio.gather(*(self._atres_look(s) for s in slugs))):
+            self.atres[slug] = seen
+
+    async def _atres_look(self, slug: str) -> dict:
+        url = ATRES_EMBED.format(slug=quote(slug))
+        seen = {"comprobado": int(time.time()), "url": url}
+        try:
+            r = await self.client.get(url, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT, follow_redirects=True)
+            csp = r.headers.get("content-security-policy", "")
+            seen.update(estado=r.status_code, final=str(r.url), x_frame_options=r.headers.get("x-frame-options"),
+                        frame_ancestors=next((d.strip() for d in csp.split(";")
+                                              if d.strip().lower().startswith("frame-ancestors")), None),
+                        problema=framing_problem(r.status_code, r.headers, str(r.url)))
+        except httpx.HTTPError as e:
+            seen.update(estado=None, problema=None, error=f"{e.__class__.__name__}: {e}"[:200])
+        return seen
+
+    def atres_status(self) -> dict:
+        return self.atres
 
     async def refresh(self) -> None:
         if time.time() - self.fetched_at < LIST_MAX_AGE_S and self.streams:
@@ -152,8 +209,10 @@ class TV:
                     continue
                 item["fuentes"] = [self.link(u) for u in urls]
             elif c["tipo"] == "atres":
-                item["embed"] = f"https://www.atresplayer.com/embed/live/{quote(c['slug'])}/"
-                item["web"] = f"https://www.atresplayer.com/directos/{quote(c['slug'])}/"
+                item["embed"] = ATRES_EMBED.format(slug=quote(c["slug"]))
+                item["web"] = ATRES_WEB.format(slug=quote(c["slug"]))
+                if (self.atres.get(c["slug"]) or {}).get("problema"):
+                    item["bloqueado"] = self.atres[c["slug"]]["problema"]
             elif c["tipo"] == "youtube":
                 item["embed"] = f"https://www.youtube.com/embed/live_stream?channel={quote(c['canal_youtube'])}&autoplay=1"
             elif c["tipo"] == "web":

@@ -729,8 +729,8 @@ function renderTV() {
       : `<p class="empty">${esc(list?.error || (list ? "La lista no trae canales en directo." : "Cargando «Mi lista»…"))}</p>`;
   } else {
     body = chans.length
-      ? `<div class="scroll tv-chans">${chans.map((c) => `<button class="tv-chan${state.tv.current === c.id ? " on" : ""}${c.tipo === "web" ? " ext" : ""}" data-tv="${esc(c.id)}">
-          <b>${esc(c.nombre)}</b>${kind[c.tipo] ? `<small>${kind[c.tipo]}</small>` : ""}</button>`).join("")}</div>`
+      ? `<div class="scroll tv-chans">${chans.map((c) => `<button class="tv-chan${state.tv.current === c.id ? " on" : ""}${c.tipo === "web" || c.bloqueado ? " ext" : ""}" data-tv="${esc(c.id)}">
+          <b>${esc(c.nombre)}</b>${(c.bloqueado ? kind.web : kind[c.tipo]) ? `<small>${c.bloqueado ? kind.web : kind[c.tipo]}</small>` : ""}</button>`).join("")}</div>`
       : `<p class="empty">${esc(state.tv.error || "Cargando…")}</p>`;
   }
   $("tv-list").innerHTML = head("📺", "Canales", "#3F7FD9") + tabs + body;
@@ -1088,14 +1088,16 @@ function playTV(id, sourceIndex = 0, retried = false) {
   if (!c) return;
   stopTV();
   state.tv.current = id;
-  try { if (c.tipo !== "web") localStorage.setItem("tv-canal", id); } catch { /* sin almacenamiento */ }
+  try { if (c.tipo !== "web" && !c.bloqueado) localStorage.setItem("tv-canal", id); } catch { /* sin almacenamiento */ }
   document.querySelectorAll(".tv-chan").forEach((b) => b.classList.toggle("on", b.dataset.tv === id));
   const box = $("tv-screen"), media = $("tv-media");
   const bar = (extra = "") => `<div class="tv-bar"><b>${esc(c.nombre)}</b><span class="tv-msg" id="tv-msg">${extra}</span></div>`;
   $("tv-mini-name").textContent = c.nombre;
-  if (c.tipo === "web") {
+  if (c.tipo === "web" || c.bloqueado) {
+    // Telecinco y Cuatro siempre; Antena 3 y laSexta si el servidor ha visto que Atresplayer ya no deja incrustar
     box.innerHTML = `<div class="tv-idle"><span>🔒</span><p><b>${esc(c.nombre)}</b> no se puede ver dentro del panel:
-      su cadena no deja incrustar su reproductor.</p><a class="tv-open" href="${esc(c.web)}" target="_blank" rel="noopener">Abrir en su web</a></div>`;
+      ${c.bloqueado ? `${esc(c.bloqueado)}.` : "su cadena no deja incrustar su reproductor."}</p>
+      <a class="tv-open" href="${esc(c.web)}" target="_blank" rel="noopener">Abrir en ${c.tipo === "atres" ? "Atresplayer" : "su web"}</a></div>`;
     return;
   }
   if (c.embed) {

@@ -105,4 +105,5 @@ esas variables, todo sigue como antes.
 | «Mi lista: el servidor no acepta el usuario o la clave» | Datos mal copiados o cuenta caducada | Revisar las variables; `/api/salud` → `tv_mi_lista` |
 | Un canal de «Mi lista» no arranca | El servidor no da HLS para ese canal, o ya hay otra conexión abierta con tu cuenta | Cerrar la otra app; si solo da `.ts`, avisar para añadir mpegts.js |
 | Antena 3 o laSexta en negro | El bloqueador de anuncios de la red (Pi-hole) corta el reproductor | Permitir los dominios de Atresplayer en el Pi-hole |
+| Antena 3 o laSexta: «no se puede ver dentro del panel» con el motivo | El servidor ha visto que Atresplayer ya no deja incrustar su directo (página de incrustar quitada, o cabeceras X-Frame-Options o CSP frame-ancestors que lo prohíben) | «Abrir en Atresplayer» abre su web. `/api/salud` → `tv_atresplayer` enseña lo que contestó (estado, cabeceras); se vuelve a mirar cada hora |
 | Telecinco o Cuatro | No se pueden incrustar | «Abrir en su web» las abre en el navegador de la tablet |
