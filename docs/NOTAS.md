@@ -14,8 +14,8 @@ móvil); no van a Recordatorios ni al calendario de Apple.
 | Orden | Las más nuevas, primero, en dos columnas |
 
 Lo que se está escribiendo se guarda si se cierra la ventana sin querer (se recupera al volver a abrirla) y se
-borra al volver al bloqueo. Las notas se ven igual en la tablet y en el móvil: con alguien dentro, el panel las
-vuelve a pedir cada 30 s.
+borra al volver al bloqueo. Las notas se ven igual en la tablet y en el móvil: el panel las vuelve a pedir cada
+30 s, también con la pantalla bloqueada.
 
 ## Aviso de notas nuevas
 
@@ -23,6 +23,7 @@ Como cada nota sabe quién la dejó, el panel avisa a la otra persona de que exi
 
 | Qué | Cómo |
 |---|---|
+| En el bloqueo | Un 📌 con el número encima del avatar de quien tiene notas de la otra persona sin ver: se sabe sin entrar |
 | Al entrar | Si la otra persona ha dejado notas que aún no has visto, sale arriba «Nota nueva de Rim» (o «2 notas nuevas de Rim») con la más reciente, y «Ver» (abre Tareas) o «Luego». Si nadie lo toca, se quita a los 30 s |
 | Con el panel abierto | Si llega una nota nueva (por ejemplo, desde el móvil), el mismo aviso en menos de 30 s |
 | Número en Tareas | El icono de Tareas lleva cuántas notas te quedan por ver |

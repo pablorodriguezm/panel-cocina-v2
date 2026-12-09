@@ -219,6 +219,7 @@ function lock() {
   closeNoteForm();
   hideNoteToast();
   Object.assign(state.notes, { draft: "", notified: new Set(), fresh: new Set() });  // al volver a entrar, se avisa otra vez
+  renderLockNotes();
   $("main").hidden = true;
   $("lock").hidden = false;
 }
@@ -2120,6 +2121,7 @@ async function loadNotes() {
 }
 
 function afterNotes() {
+  renderLockNotes();
   if (!state.user) return;
   if (state.view === "tareas") { markNotesSeen(); renderNotes(); }  // si se están mirando, ya están vistas
   renderNotesBadge();
@@ -2128,9 +2130,9 @@ function afterNotes() {
 
 // ---------- Notas nuevas de la otra persona: aviso al entrar y número en Tareas ----------
 
-// Las notas de otros que quien ha entrado aún no ha visto, de la más nueva a la más vieja
-function unreadNotes() {
-  const u = state.user, n = state.notes;
+// Las notas de otros que `u` (por defecto, quien ha entrado) aún no ha visto, de la más nueva a la más vieja
+function unreadNotes(u = state.user) {
+  const n = state.notes;
   if (!u || !n.list) return [];
   const since = n.seen[u.id] || 0;
   return n.list.filter((x) => x.autor !== u.id && x.creada > since);
@@ -2148,6 +2150,20 @@ function markNotesSeen() {
   renderNotesBadge();
   fetch("/api/notas/vistas", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ usuario: u.id, hasta }) }).catch((e) => console.warn(e));
+}
+
+// 📌 en cada avatar del bloqueo con las notas de la otra persona que aún no ha visto: se ve sin tener que entrar
+function renderLockNotes() {
+  document.querySelectorAll("#avatars .avatar").forEach((b) => {
+    const u = state.users.find((x) => x.id === b.dataset.id);
+    if (!u) return;
+    const count = unreadNotes(u).length;
+    let tag = b.querySelector(".avatar-note");
+    b.setAttribute("aria-label", `Entrar como ${u.nombre}` + (count ? `: ${count === 1 ? "una nota nueva" : `${count} notas nuevas`}` : ""));
+    if (!count) { tag?.remove(); return; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "avatar-note"; b.querySelector(".face").append(tag); }
+    tag.textContent = `📌 ${count}`;
+  });
 }
 
 function renderNotesBadge() {
@@ -2269,11 +2285,12 @@ async function start() {
   await loadHome();
   loadMenu();
   loadHouse();
+  loadNotes();
   setInterval(tick, 10_000);
   // La casa cambia más a menudo (alguien enciende el aire, cambia la canción): cada 15 s mientras se mira
   setInterval(() => { if (state.user && state.view === "casa") loadHouse(); }, 15_000);
   setInterval(() => { if (state.user && state.view === "consumo") loadConsumption(); }, 15_000);
-  setInterval(() => { if (state.user) loadNotes(); }, 30_000);  // las del móvil: número en Tareas y aviso
+  setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
   setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo

@@ -86,6 +86,11 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 }
 .avatar .name { font-size: 22px; font-weight: 600; }
 .avatar:active .face { transform: scale(.96); }
+/* 📌 con las notas de la otra persona que aún no ha visto (docs/NOTAS.md) */
+.avatar .face { position: relative; }
+.avatar-note { position: absolute; top: -6px; right: -16px; display: flex; align-items: center; gap: 4px; height: 36px;
+  padding: 0 12px 0 9px; border-radius: 999px; background: #E8A33D; color: #fff; font-size: 18px; font-weight: 700; line-height: 1;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .8), 0 4px 12px rgba(0, 0, 0, .22); }
 .lock-power { margin: 0; font-size: 18px; color: var(--sky-soft); min-height: 1.4em; }
 
 /* --- Estructura: vistas + barra --- */
