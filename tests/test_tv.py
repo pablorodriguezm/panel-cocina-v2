@@ -142,3 +142,42 @@ def test_proxy_endpoint_refuses_unlisted_addresses(tmp_path, monkeypatch):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def test_framing_problem_only_with_clear_signs():
+    ok = "https://www.atresplayer.com/embed/live/antena3/"
+    assert tv.framing_problem(200, httpx.Headers({}), ok) is None
+    assert tv.framing_problem(403, httpx.Headers({}), ok) is None          # fuera de España, p. ej.: no basta
+    assert tv.framing_problem(503, httpx.Headers({}), ok) is None
+    assert "404" in tv.framing_problem(404, httpx.Headers({}), ok)
+    assert "redirige" in tv.framing_problem(200, httpx.Headers({}), "https://www.atresplayer.com/")
+    assert "X-Frame-Options" in tv.framing_problem(200, httpx.Headers({"X-Frame-Options": "SAMEORIGIN"}), ok)
+    csp = "default-src 'self'; frame-ancestors 'self' *.atresplayer.com"
+    assert "frame-ancestors" in tv.framing_problem(200, httpx.Headers({"Content-Security-Policy": csp}), ok)
+    assert tv.framing_problem(200, httpx.Headers({"Content-Security-Policy": "frame-ancestors *"}), ok) is None
+    assert tv.framing_problem(200, httpx.Headers({"Content-Security-Policy": "frame-ancestors https:"}), ok) is None
+
+
+@pytest.mark.anyio
+async def test_atres_check_marks_blocked_channels():
+    def handler(request):
+        if "antena3" in request.url.path:
+            return httpx.Response(200, headers={"X-Frame-Options": "DENY"}, text="<html>")
+        return httpx.Response(200, text="<html>")
+    t = tv.TV(httpx.AsyncClient(transport=httpx.MockTransport(handler)), check_public=lambda h: True, key=KEY)
+    await t.atres_check()
+    chans = {c["id"]: c for c in t.channels()}
+    assert "X-Frame-Options" in chans["antena3"]["bloqueado"]
+    assert chans["antena3"]["web"] == "https://www.atresplayer.com/directos/antena3/"
+    assert "bloqueado" not in chans["lasexta"]
+    assert t.atres_status()["antena3"]["x_frame_options"] == "DENY"
+
+
+@pytest.mark.anyio
+async def test_atres_check_without_network_does_not_block():
+    def boom(request):
+        raise httpx.ConnectError("sin red")
+    t = tv.TV(httpx.AsyncClient(transport=httpx.MockTransport(boom)), check_public=lambda h: True, key=KEY)
+    await t.atres_check()
+    assert "bloqueado" not in next(c for c in t.channels() if c["id"] == "antena3")
+    assert "ConnectError" in t.atres_status()["antena3"]["error"]

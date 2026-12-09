@@ -150,7 +150,11 @@ async def lifespan(_: FastAPI):
     if DEMO:
         await demo.bosch(state["bosch"])
     bosch_task = asyncio.create_task(state["bosch"].run()) if bosch.cfg()["activo"] and not DEMO else None
+    # Una comprobación de Atresplayer al arrancar, para que salga en el registro sin esperar a abrir la TV
+    atres_task = asyncio.create_task(state["tv"].atres_check()) if not DEMO else None
     yield
+    if atres_task:
+        atres_task.cancel()
     if bosch_task:
         bosch_task.cancel()
     if cycles_task:
@@ -391,6 +395,8 @@ async def health():
     out["shelly_tarifa"] = state["shelly"].status
     out["copias"] = state["backups"].status()
     out["tv_mi_lista"] = state["iptv"].status()
+    await state["tv"].atres_check()
+    out["tv_atresplayer"] = state["tv"].atres_status()
     out["cocina"] = state["kitchen"].health()
     out["cargador"] = state["charger"].health()
     out["datadis"] = state["datadis"].health()
@@ -428,6 +434,7 @@ async def push_reminders(request: Request, x_panel_token: str | None = Header(de
 async def tv_channels():
     """Los canales de la pestaña TV, con su emisión (a través del intermediario), su reproductor incrustado o su web."""
     await state["tv"].refresh()
+    await state["tv"].atres_check()
     return {"canales": state["tv"].channels(), "error": state["tv"].list_error, "mi_lista": state["iptv"].configured,
             "podcasts": state["podcasts"].configured}
 
