@@ -156,6 +156,8 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .nav .i { width: 24px; height: 24px; }
 .nav.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(34, 29, 24, .07); }
 .nav.alerts { position: relative; color: var(--red); }
+.nav.alerts.calm { color: #E08A00; }  /* solo «Ahora importa», sin avisos de mantenimiento */
+.nav.alerts.calm em { background: #E08A00; }
 .nav.alerts em { position: absolute; top: 2px; right: 16px; min-width: 17px; height: 17px; border-radius: 999px; padding: 0 4px;
   background: var(--red); color: #fff; font-size: 11px; font-weight: 600; font-style: normal; line-height: 17px; text-align: center; }
 .nav:active { background: color-mix(in srgb, var(--card) 60%, transparent); }
@@ -704,23 +706,36 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .mi.moved .grow { opacity: .5; text-decoration: line-through; }
 .mi:disabled { opacity: .5; }
 
-/* --- Ahora importa: chips de lo que pide atención ahora (docs/AHORA.md); el color, por tipo en --tint --- */
-.importa { display: flex; gap: 8px; flex: none; overflow-x: auto; scrollbar-width: none; }
-.importa::-webkit-scrollbar { display: none; }
-.imp { display: inline-flex; align-items: center; gap: 8px; flex: none; max-width: 100%; padding: 8px 14px 8px 10px;
-  border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--ink); text-align: left;
-  background: color-mix(in srgb, var(--tint) 14%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 45%, transparent); }
-.imp .e { font-size: 18px; line-height: 1; }
-.imp .tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.imp .x { margin-left: 2px; font-size: 13px; color: var(--ink-soft); }
+/* --- Ahora importa: chips de lo que pide atención ahora (docs/AHORA.md); el color, por tipo en --tint.
+   El texto va entero (baja de línea si no cabe): nada se corta con «…» --- */
+.importa { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.imp { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%;
+  padding: 8px 14px 8px 10px; border-radius: 22px; font-size: 15px; font-weight: 500; line-height: 1.3; color: var(--ink);
+  text-align: left; background: color-mix(in srgb, var(--tint) 14%, var(--card));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 45%, transparent); }
+.imp .e { font-size: 18px; line-height: 1; flex: none; }
+.imp .tx { overflow-wrap: anywhere; }
 button.imp:active { transform: scale(.97); }
-/* En el bloqueo, sobre el cielo: translúcidos y con la letra del cielo. Una sola línea (no hay desplazamiento y abajo
-   están los avatares): si no caben, los últimos se recortan con «…» */
-.importa.on-sky { margin-top: 16px; overflow: hidden; }
-.on-sky .imp { flex: 0 1 auto; min-width: 0; font-size: 17px; color: var(--sky-ink); background: rgba(255, 255, 255, .28);
+/* En el bloqueo, sobre el cielo: translúcidos y con la letra del cielo; todos, aunque ocupen dos filas */
+.importa.on-sky { margin-top: 16px; }
+/* Con avisos, el reloj del bloqueo se encoge un poco para que quepan enteros sin tapar los avatares */
+#lock:has(#lock-importa:not([hidden])) .lock-clock { font-size: clamp(110px, 17vw, 230px); }
+.on-sky .imp { font-size: 17px; color: var(--sky-ink); background: rgba(255, 255, 255, .28);
   box-shadow: inset 4px 0 0 var(--tint); padding: 9px 16px 9px 14px; }
 .sky[data-sky="night"] .on-sky .imp, .sky[data-sky="dusk"] .on-sky .imp { background: rgba(255, 255, 255, .14); }
-.on-sky .imp .x { color: var(--sky-soft); }
+
+/* La lista de la campana: «Ahora importa» con sus botones y, debajo, los avisos de mantenimiento */
+.modal-extra.rich { white-space: normal; max-height: 62vh; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.imp-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.imp-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; color: var(--ink);
+  background: color-mix(in srgb, var(--tint) 12%, var(--card)); box-shadow: inset 4px 0 0 var(--tint); }
+.imp-row.focus { box-shadow: inset 4px 0 0 var(--tint), 0 0 0 2px color-mix(in srgb, var(--tint) 60%, transparent); }
+.imp-row .e { font-size: 22px; line-height: 1.25; flex: none; }
+.imp-row p { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.35; }
+.imp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.imp-acts .k-btn { padding: 8px 14px; font-size: 14px; }
+.imp-h { margin: 18px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.av-list { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 
 /* --- Casa: wifi de invitados (el QR, negro sobre blanco siempre) --- */
 .wifi { display: flex; align-items: center; gap: 16px; text-align: left; flex: none; }
@@ -978,4 +993,27 @@ body { transition: background-color .6s, color .6s; }
   .hoy-bottom:has(#music-mini:not([hidden])) { grid-template-columns: 1fr 1fr; height: auto; grid-auto-rows: 132px; }
   .night-clock { font-size: 40vh; }
   .night-date { font-size: 20px; }
+}
+
+/* «Ahora importa» en el bloqueo del móvil: más compactos, y el reloj más pequeño para que los avatares sigan a la vista */
+@media (orientation: portrait) and (max-width: 520px) {
+  #lock:has(#lock-importa:not([hidden])) .lock-clock { font-size: 20vw; }
+  #lock:has(#lock-importa:not([hidden])) .lock-weather { margin-top: 12px; }
+  #lock:has(#lock-importa:not([hidden])) .now-playing { margin-top: 12px; }
+  #lock:has(#lock-importa:not([hidden])) { padding-top: 4vh; padding-bottom: 3vh; }
+  #lock:has(#lock-importa:not([hidden])) .lock-bottom { gap: 10px; }
+  #lock:has(#lock-importa:not([hidden])) .lock-hint { display: none; }
+  #lock:has(#lock-importa:not([hidden])) .avatar .face { width: 84px; height: 84px; font-size: 38px; }
+  .importa.on-sky { margin-top: 12px; gap: 6px; }
+  .on-sky .imp { font-size: 15px; padding: 7px 12px 7px 10px; }
+  .imp { font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #lock:has(#lock-importa:not([hidden])) .lock-clock { font-size: 22vh; }
+  /* el botón ⏲️ va abajo a la izquierda: que no tape el último aviso */
+  #lock:has(#lock-importa:not([hidden])) { padding-left: calc(70px + env(safe-area-inset-left, 0px)); }
+  #lock:has(#lock-importa:not([hidden])) .lock-date { margin-top: 6px; font-size: 18px; }
+  #lock:has(#lock-importa:not([hidden])) .lock-weather { margin-top: 6px; }
+  .importa.on-sky { margin-top: 10px; gap: 6px; }
+  .on-sky .imp { font-size: 14px; padding: 6px 12px 6px 10px; }
 }

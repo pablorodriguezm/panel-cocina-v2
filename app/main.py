@@ -2,7 +2,7 @@
 
 GET  /api/hogar           → lo común: tiempo, luz (y si calentar con gas o aire), calendario (y festivos, F1 y fútbol),
                             recordatorios, coche y «Ahora importa» (docs/AHORA.md)
-POST /api/ahora/visto     → quita un chip de «Ahora importa» que se quita al tocarlo {id} (p. ej. «Lavavajillas terminado»)
+POST /api/ahora/visto     → «Ya lo he visto» de un chip de «Ahora importa» con quitable (los «ha terminado») {id}
 GET  /api/wifi            → QR de la wifi de invitados (docs/WIFI.md); 404 si no está configurada
 GET  /api/wifi/invitados  → quién espera en el portal de UniFi; POST /api/wifi/invitados/{id}/autorizar lo deja entrar
 POST /api/recordatorios   → el Atajo del iPhone envía las listas de Recordatorios (cabecera X-Panel-Token)
@@ -234,7 +234,7 @@ async def home():
 
 @app.post("/api/ahora/visto")
 async def now_seen(body: dict):
-    """Quita un chip de «Ahora importa» que se quita al tocarlo (de momento, los de «… terminado»)."""
+    """«Ya lo he visto»: quita un chip de «Ahora importa» que se puede quitar (los de «… ha terminado»)."""
     chip = str(body.get("id") or "")
     if not (state["cycles"].dismiss(chip) or state["bosch"].dismiss(chip)):
         raise HTTPException(404, "Ese aviso ya no está")
