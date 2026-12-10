@@ -7,9 +7,8 @@ Cada canal es de uno de estos tipos:
   del intermediario de abajo, porque casi ninguna cadena permite reproducir su emisión desde otra web (CORS).
 - atres: el reproductor oficial de Atresplayer incrustado (Antena 3, laSexta), con sus anuncios y su aviso de cookies.
   Cada hora el servidor mira su página de incrustar (`atres_check`): si ya no existe o sus cabeceras prohíben meterla
-  en otra web (X-Frame-Options, CSP frame-ancestors, como desde diciembre de 2026), el canal se ve desde «Mi lista»
-  (app/iptv.py) si tiene uno con ese nombre (o el de `iptv:` en config.yaml); si no, la tablet enseña el motivo y el
-  botón para abrirlo en Atresplayer, como Telecinco. Lo que ve sale en el registro y en /api/salud → `tv_atresplayer`.
+  en otra web (X-Frame-Options, CSP frame-ancestors), la tablet no enseña un recuadro negro sino el motivo y el botón
+  para abrirlo en Atresplayer, como Telecinco. Lo que ve sale en /api/salud → `tv_atresplayer`.
 - youtube: el directo de un canal de YouTube incrustado.
 - web: Mediaset prohíbe incrustar su reproductor; solo un botón para abrir su web.
 
@@ -208,9 +207,8 @@ class TV:
             self.list_error = f"TDTChannels: {e}"
         self.fetched_at = time.time()
 
-    def channels(self, iptv=None) -> list[dict]:
-        """Los canales para la interfaz, con lo que hace falta para verlos. Con `iptv` (app/iptv.py), los de
-        Atresplayer que no dejan incrustar se ven desde «Mi lista» si está el canal."""
+    def channels(self) -> list[dict]:
+        """Los canales para la interfaz, con lo que hace falta para verlos."""
         out = []
         for c in channels_config():
             item = {"id": c["id"], "nombre": c.get("nombre", c["id"]), "tipo": c["tipo"], "logo": c.get("logo")}
@@ -225,12 +223,7 @@ class TV:
                 item["embed"] = ATRES_EMBED.format(slug=quote(c["slug"]))
                 item["web"] = ATRES_WEB.format(slug=quote(c["slug"]))
                 if (self.atres.get(c["slug"]) or {}).get("problema"):
-                    alt = iptv.find(c.get("iptv") or item["nombre"]) if iptv else None
-                    if alt:  # el mismo canal desde la lista IPTV, por el intermediario como los demás
-                        item.update(tipo="hls", fuentes=[f"/api/tv/iptv/{alt['id']}"], via="Mi lista")
-                        del item["embed"]
-                    else:
-                        item["bloqueado"] = self.atres[c["slug"]]["problema"]
+                    item["bloqueado"] = self.atres[c["slug"]]["problema"]
             elif c["tipo"] == "youtube":
                 item["embed"] = f"https://www.youtube.com/embed/live_stream?channel={quote(c['canal_youtube'])}&autoplay=1"
             elif c["tipo"] == "web":
