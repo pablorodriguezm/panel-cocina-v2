@@ -278,22 +278,48 @@ function setupRail() {
 
 const BELL = '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>';
 
+// La campana: lo de «Ahora importa» y los avisos de mantenimiento, en una sola lista que se abre desde cualquier vista
 function renderAlerts() {
-  const list = state.home?.avisos || [];
+  const imp = importaList().length, av = (state.home?.avisos || []).length;
   const b = $("alerts");
-  b.hidden = !list.length || !state.user;
-  b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${BELL}</svg><span>Avisos</span><em>${list.length}</em>`;
+  b.hidden = !(imp + av) || !state.user;
+  b.classList.toggle("calm", !av);  // solo «Ahora importa»: el número no va en rojo
+  b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${BELL}</svg><span>Avisos</span><em>${imp + av}</em>`;
+  if (!$("modal").hidden && $("modal").dataset.kind === "avisos") fillAlerts();  // abierta: al día
 }
 
-function openAlerts() {
-  const list = state.home?.avisos || [];
-  $("modal").querySelector(".modal-card").setAttribute("style", "--event:#D9483B");
-  $("modal-cal").textContent = "AVISOS";
-  $("modal-title").textContent = list.length === 1 ? "Una cosa que revisar" : `${list.length} cosas que revisar`;
-  $("modal-when").textContent = "";
-  $("modal-extra").textContent = list.map((a) => `• ${a.texto}`).join("\n\n");
+function openAlerts(focus) {
+  state.alertsFocus = typeof focus === "string" ? focus : null;
+  $("modal").dataset.kind = "avisos";
+  fillAlerts();
   $("modal").hidden = false;
+  const row = state.alertsFocus && $("modal-extra").querySelector(".imp-row.focus");
+  if (row) row.scrollIntoView({ block: "nearest" });
   $("modal-close").focus();
+}
+
+function fillAlerts() {
+  const imp = importaList(), av = state.home?.avisos || [];
+  if (!imp.length && !av.length) { closeModal(); return; }
+  const n = imp.length + av.length;
+  $("modal").querySelector(".modal-card").setAttribute("style", `--event:${av.length ? "#D9483B" : "#E08A00"}`);
+  $("modal-cal").textContent = imp.length && av.length ? "AHORA IMPORTA · AVISOS" : imp.length ? "AHORA IMPORTA" : "AVISOS";
+  $("modal-title").textContent = n === 1 ? "Una cosa que mirar" : `${n} cosas que mirar`;
+  $("modal-when").textContent = "";
+  const extra = $("modal-extra");
+  extra.classList.add("rich");
+  extra.innerHTML = (imp.length ? `<div class="imp-list">${imp.map((c) => {
+    const go = c.vista && state.user && IMPORTA_VISTA[c.vista]
+      ? `<button class="k-btn" data-vista="${esc(c.vista)}">${IMPORTA_VISTA[c.vista]}</button>` : "";
+    const seen = c.quitable ? `<button class="k-btn" data-seen="${esc(c.id)}">Ya lo he visto</button>` : "";
+    return `<div class="imp-row${c.id === state.alertsFocus ? " focus" : ""}" style="--tint:${IMPORTA_TINT[c.tipo] || "#6E6358"}">` +
+      `<span class="e">${esc(c.emoji)}</span><div class="grow"><p>${esc(c.texto)}</p>` +
+      `${go || seen ? `<div class="imp-acts">${go}${seen}</div>` : ""}</div></div>`;
+  }).join("")}</div>` : "") +
+    (av.length ? `${imp.length ? '<p class="imp-h">Para revisar</p>' : ""}<ul class="av-list">${av.map((a) =>
+      `<li>${esc(a.texto)}</li>`).join("")}</ul>` : "");
+  extra.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => { closeModal(); go(b.dataset.vista); }));
+  extra.querySelectorAll("[data-seen]").forEach((b) => b.addEventListener("click", () => seenImporta(b.dataset.seen)));
 }
 
 function resetIdle() {
@@ -600,6 +626,7 @@ setInterval(() => {
 }, 4000);
 
 function openTimers() {
+  closeModal();  // por si estaba abierta otra cosa (la lista de avisos se refresca sola)
   $("modal").querySelector(".modal-card").setAttribute("style", "--event:#E8604C");
   $("modal-cal").textContent = "TEMPORIZADOR";
   $("modal-title").textContent = "¿Cuánto tiempo?";
@@ -628,6 +655,7 @@ function openTimers() {
 }
 
 function openTimer(id) {
+  closeModal();  // por si estaba abierta otra cosa (la lista de avisos se refresca sola)
   const t = (state.kitchen.data?.temporizadores || []).find((x) => x.id === id);
   if (!t) return;
   $("modal").querySelector(".modal-card").setAttribute("style", "--event:#E8604C");
@@ -1141,6 +1169,7 @@ function playTV(id, sourceIndex = 0, retried = false) {
 // ---------- Detalle de una cita ----------
 
 function openEvent(ev) {
+  closeModal();  // por si estaba abierta otra cosa (la lista de avisos se refresca sola)
   const d = ev.startD;
   let when = cap(d.toLocaleDateString(ES, { weekday: "long", day: "numeric", month: "long" }));
   if (ev.all_day) {
@@ -1158,7 +1187,11 @@ function openEvent(ev) {
   $("modal").hidden = false;
   $("modal-close").focus();
 }
-function closeModal() { $("modal").hidden = true; }
+function closeModal() {
+  $("modal").hidden = true;
+  delete $("modal").dataset.kind;
+  $("modal-extra").classList.remove("rich");
+}
 
 // ---------- Menú semanal ----------
 
@@ -1180,6 +1213,7 @@ function mealLines(day, big = false) {
 }
 
 function openMeal(fecha) {
+  closeModal();  // por si estaba abierta otra cosa (la lista de avisos se refresca sola)
   const m = menuFor(new Date(fecha + "T12:00"));
   if (!m) return;
   const per = state.menu[0]?.personas || 2;
@@ -1400,39 +1434,42 @@ function renderHoyBottom() {
 
 // ---------- Ahora importa (docs/AHORA.md) ----------
 // Lo que pide atención ahora: algo va mal (rojo), algo ha terminado (verde), algo está a punto (ámbar). Solo sale
-// lo que aplica; sin nada, la franja no ocupa sitio. Con «vista», al tocarlo se abre esa vista; sin ella, se quita.
+// lo que aplica; sin nada, la franja no ocupa sitio. Mientras está vigente sale siempre, en Hoy y en el bloqueo, con
+// el texto entero. Tocar un chip no lo quita: abre la lista (la misma que la campana de Avisos), con «Ver en…» y, en
+// los «ha terminado», «Ya lo he visto».
 
 const IMPORTA_TINT = { mal: "#D9483B", termino: "#2E9E5B", viene: "#E08A00" };
+const IMPORTA_VISTA = { energia: "Ver en Energía", tiempo: "Ver el tiempo", casa: "Ver en Casa", hoy: "Ver en Hoy" };
 
-function importaHTML(list, inside) {
-  return list.map((c) => {
-    // En el bloqueo no se puede ir a ninguna vista: solo se pueden quitar los que se quitan
-    const tag = inside || !c.vista ? "button" : "span";
-    return `<${tag} class="imp" ${tag === "button" ? `data-imp="${esc(c.id)}"` : ""} style="--tint:${IMPORTA_TINT[c.tipo] || "#6E6358"}">
-      <span class="e">${esc(c.emoji)}</span><span class="tx">${esc(c.texto)}</span>${c.vista ? "" : '<span class="x" aria-label="Quitar">✕</span>'}</${tag}>`;
-  }).join("");
-}
-
-function renderImporta() {
+// Lo vigente, menos lo que alguien acaba de dar por visto (hasta que el servidor deje de mandarlo)
+function importaList() {
   const all = state.home?.importa || [];
   const ids = new Set(all.map((c) => c.id));
   state.importaHidden = new Set([...state.importaHidden].filter((id) => ids.has(id)));
-  const list = all.filter((c) => !state.importaHidden.has(c.id));
-  for (const [id, inside] of [["lock-importa", false], ["importa", true]]) {
-    const el = $(id);
-    el.hidden = !list.length;
-    el.innerHTML = importaHTML(list, inside);
-    el.querySelectorAll("[data-imp]").forEach((b) => b.addEventListener("click", () => tapImporta(list.find((c) => c.id === b.dataset.imp))));
-  }
+  return all.filter((c) => !state.importaHidden.has(c.id));
 }
 
-async function tapImporta(c) {
-  if (!c) return;
-  if (c.vista) { if (state.user) go(c.vista); return; }
-  state.importaHidden.add(c.id);  // fuera ya; si el servidor no lo encuentra (404), es que ya no estaba
+function importaHTML(list) {
+  return list.map((c) => `<button class="imp" data-imp="${esc(c.id)}" style="--tint:${IMPORTA_TINT[c.tipo] || "#6E6358"}">` +
+    `<span class="e">${esc(c.emoji)}</span><span class="tx">${esc(c.texto)}</span></button>`).join("");
+}
+
+function renderImporta() {
+  const list = importaList();
+  for (const id of ["lock-importa", "importa"]) {
+    const el = $(id);
+    el.hidden = !list.length;
+    el.innerHTML = importaHTML(list);
+    el.querySelectorAll("[data-imp]").forEach((b) => b.addEventListener("click", () => openAlerts(b.dataset.imp)));
+  }
+  renderAlerts();
+}
+
+async function seenImporta(id) {
+  state.importaHidden.add(id);  // fuera ya; si el servidor no lo encuentra (404), es que ya no estaba
   renderImporta();
   try {
-    await fetch("/api/ahora/visto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) });
+    await fetch("/api/ahora/visto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
   } catch (e) { console.warn(e); }
 }
 
@@ -2105,6 +2142,7 @@ function renderWifi() {
 }
 
 function openWifi() {
+  closeModal();  // por si estaba abierta otra cosa (la lista de avisos se refresca sola)
   const w = state.wifi;
   if (!w) return;
   $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E9E5B");

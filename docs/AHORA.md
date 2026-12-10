@@ -12,9 +12,18 @@ algo? Por eso cada chip tiene un color:
 | Verde | Algo ha terminado | 🍽️ «Lavavajillas terminado, hace 12 min» |
 | Ámbar | Algo está a punto | ⚡ «Luz barata en 10 min para lavavajillas y lavadora: 14:00–16:00» · ☔ «Lluvia a las 18:00 (70 %): paraguas» |
 
-Al tocar un chip se abre su vista (Energía o Tiempo). Los de «terminado» se quitan al tocarlos (también en el
-bloqueo, para quien pasa por delante); si nadie los toca, se van solos a las 3 horas. Los avisos de mantenimiento
-siguen en el botón «Avisos» de la barra: aquí solo va lo que importa a quien está en la cocina.
+Mientras un chip está vigente sale **siempre**, en Hoy y en el bloqueo, con el texto entero (baja de línea si no cabe;
+nada se corta con «…»). Con avisos, el reloj del bloqueo se encoge para que quepan sin tapar los avatares.
+
+Tocar un chip **no lo quita**: abre la lista de «Ahora importa», la misma que la campana **Avisos** de la barra, que
+sale en cualquier vista mientras haya algo (en ámbar si solo hay «Ahora importa»; en rojo si hay avisos de
+mantenimiento, que van debajo, en «Para revisar»). En la lista, cada chip tiene sus botones:
+
+- **Ver en Energía / Ver el tiempo**, si tiene una vista con más detalle (no en el bloqueo, donde no ha entrado nadie).
+- **Ya lo he visto**, solo en los de «ha terminado»: lo quita para todos. Si nadie lo hace, se van solos a las 3 horas
+  (o al abrir la puerta, con Home Connect).
+
+Los demás («termina a las…», luz barata, lluvia, coche) no se pueden quitar: se van cuando dejan de aplicar.
 
 ## Cuándo sale cada uno
 
@@ -56,8 +65,8 @@ ahora:
 
 - `app/ahora.py`: cada chip sale de una función con los datos que ya tiene el panel (luz, coche, tiempo) y de
   `Cycles`, que sigue la potencia de los aparatos. Solo lee de Home Assistant, nunca le da órdenes.
-- Llegan a la tablet en `GET /api/hogar` (clave `importa`), cada minuto como el resto. `POST /api/ahora/visto {id}`
-  quita un «terminado».
+- Llegan a la tablet en `GET /api/hogar` (clave `importa`), cada minuto como el resto, con `quitable` en los que se
+  pueden dar por vistos. `POST /api/ahora/visto {id}` quita un «terminado».
 - `/api/salud` → `ahora_ciclos`: aparatos configurados, los que están en marcha y el último error al leerlos.
 - En la demo (`PANEL_DEMO=1`) sale un «Lavavajillas terminado» de mentira.
 

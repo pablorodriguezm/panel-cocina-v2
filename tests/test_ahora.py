@@ -182,3 +182,14 @@ def test_build_orders_by_kind():
     out = ahora.build(NOW, luz=luz, car=car, weather=weather(probs), cycles=c)
     assert [x["tipo"] for x in out] == ["mal", "termino", "viene", "viene"]
     assert ahora.build(NOW, luz=None, car=None, weather=None, cycles=ahora.Cycles()) == []
+
+
+def test_only_finished_chips_can_be_dismissed():
+    c = ahora.Cycles()
+    run(c, NOW - timedelta(minutes=40), [1500] * 20 + [0] * 16)
+    probs = [0] * 48
+    probs[18] = 70
+    luz = {"recommendations": [rec("lavadora", "Lavadora", "2026-12-09T14:00", "2026-12-09T16:00")]}
+    car = {"nombre": "Tesla", "bateria": 10, "enchufado": False, "en_casa": True}
+    out = ahora.build(NOW, luz=luz, car=car, weather=weather(probs), cycles=c)
+    assert {x["id"].split(":")[0]: x["quitable"] for x in out} == {"coche": False, "ciclo": True, "tramo": False, "lluvia": False}

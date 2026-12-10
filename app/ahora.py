@@ -1,9 +1,11 @@
 """«Ahora importa»: lo que pide atención en este momento, en una franja de Hoy y del bloqueo (docs/AHORA.md).
 
 Solo sale lo que aplica ahora; sin nada, la franja no ocupa sitio. Cada chip es
-{"id", "emoji", "texto", "tipo", "vista"}:
+{"id", "emoji", "texto", "tipo", "vista", "quitable"}:
 - tipo: «mal» (algo va mal), «termino» (algo ha terminado) o «viene» (algo está a punto). Es el orden en que salen.
-- vista: la vista que abre al tocarlo («energia», «tiempo»…); None si al tocarlo se quita («visto»).
+- vista: la vista con más detalle («energia», «tiempo»…), o None.
+- quitable: si se puede dar por visto antes de tiempo (solo los «ha terminado»). Tocar un chip ya no lo quita: abre
+  la lista de «Ahora importa» con el texto entero, y ahí está «Ya lo he visto». Mientras está vigente, sale siempre.
 
 Usa solo lo que el panel ya tiene (luz, coche, tiempo), los electrodomésticos Bosch de Home Connect (app/bosch.py:
 en marcha, terminado, error, horno precalentado) y, para los aparatos que no van por Home Connect, la potencia de
@@ -193,6 +195,10 @@ class Cycles:
             await asyncio.sleep(CADA_S)
 
 
+# Los únicos que se pueden dar por vistos (POST /api/ahora/visto): los «ha terminado»
+QUITABLES = ("ciclo:", "bosch:fin:")
+
+
 def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | None, cycles: Cycles,
           bosch=None) -> list[dict]:
     """`bosch`: los electrodomésticos de Home Connect (app/bosch.py). Un aparato que se sigue por Home Connect no se
@@ -205,4 +211,6 @@ def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | 
         cycle_chips = [c for c in cycle_chips if _kind(names.get(c["id"].removeprefix("ciclo:"), ""), set())[0] not in covered]
         cycle_chips += bosch.chips(now)
     chips = low_car(car) + cycle_chips + cheap_window(luz, now) + rain(weather, now)
+    for c in chips:
+        c["quitable"] = c["id"].startswith(QUITABLES)
     return sorted(chips, key=lambda c: ORDEN[c["tipo"]])

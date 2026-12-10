@@ -102,7 +102,9 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **«Ahora importa»** (app/ahora.py, `docs/AHORA.md`): chips en Hoy y en el bloqueo que solo salen cuando aplican,
   por colores: rojo algo va mal (Tesla bajo y sin enchufar, error de un Bosch), verde algo ha terminado (los Bosch por
   Home Connect; si no, con la potencia de `ahora.ciclos` leída cada 30 s y un mínimo para que sea un ciclo de verdad), ámbar algo está a punto
-  (luz barata del lavavajillas o la lavadora, lluvia). Solo lee de HA. Los avisos de mantenimiento siguen en «Avisos».
+  (luz barata del lavavajillas o la lavadora, lluvia). Solo lee de HA. Mientras aplican salen siempre y con el texto entero;
+  tocarlos no los quita: abre la lista de la campana «Avisos» (con los de mantenimiento debajo), donde solo los «ha
+  terminado» tienen «Ya lo he visto».
 - **«Sonando ahora»** (app/house.py `music_view`, `GET /api/musica`): cuando suena el Echo de la cocina, una cuarta
   tarjeta abajo en Hoy y otra arriba a la derecha en el bloqueo, con carátula, ⏯ y ⏭ (las mismas órdenes de música de
   Casa); en pausa se queda 3 min y luego desaparece. La carátula la baja el servidor (`/api/musica/caratula`): la
