@@ -12,7 +12,7 @@ const state = {
         hasList: false, myList: null, tab: null, q: "", group: "", hasPod: false },
   pod: { lib: null, feed: null, ep: null, playing: false, busy: false, synced: 0, error: null },
   users: [], user: null, view: "hoy", home: null, house: null, power: null, trips: {}, list: null, weatherDay: null,
-  pending: {}, busy: null, houseError: null,
+  pending: {}, busy: null, houseError: null, priceTip: {},
   notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null,
            seen: {}, notified: new Set(), fresh: new Set(), toastTimer: null },  // seen: hasta qué nota ha visto cada uno
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
@@ -1402,6 +1402,56 @@ function priceBars(day, e, now) {
   }).join("");
 }
 
+// Gráficas de la luz que se tocan: el dedo sobre la gráfica (en cualquier altura, las barras son finas) marca la
+// hora más cercana y enseña su precio en un globo; se puede arrastrar para recorrerla. Otro toque en la misma hora o
+// a los 8 s se quita. La hora elegida sobrevive a los repintados de la vista (state.priceTip, por gráfica).
+function tapPriceBars(box, id, day) {
+  if (!box || !day.length) return;
+  box.classList.add("tap");
+  const bars = [...box.querySelectorAll(".bar")];
+  const show = (i) => {
+    box.querySelector(".bar-tip")?.remove();
+    bars.forEach((b) => b.classList.remove("sel"));
+    clearTimeout(state.priceTipTimer?.[id]);
+    if (i == null) { delete state.priceTip[id]; return; }
+    const p = day[i], s = localTime(p.time);
+    const f = day[i + 1] ? localTime(day[i + 1].time) : new Date(s.getTime() + 3600e3);
+    state.priceTip[id] = p.time;
+    bars[i].classList.add("sel");
+    const tip = document.createElement("div");
+    tip.className = "bar-tip";
+    tip.innerHTML = `<small>${hm(s)}–${hm(f)}</small><b>${euros(p.eur_kwh)} €/kWh</b>`;
+    box.appendChild(tip);
+    // Centrado sobre su barra, sin salirse de la gráfica
+    const x = bars[i].offsetLeft + bars[i].offsetWidth / 2;
+    tip.style.left = `${Math.min(Math.max(x - tip.offsetWidth / 2, 0), box.clientWidth - tip.offsetWidth)}px`;
+    state.priceTipTimer = { ...state.priceTipTimer, [id]: setTimeout(() => show(null), 8000) };
+  };
+  const at = (ev) => {
+    const r = box.getBoundingClientRect();
+    return Math.min(bars.length - 1, Math.max(0, Math.floor(((ev.clientX - r.left) / r.width) * bars.length)));
+  };
+  let dragging = false, start = null;
+  box.addEventListener("pointerdown", (ev) => {
+    const i = at(ev);
+    start = state.priceTip[id] === day[i].time ? i : null;  // tocar la que ya está elegida la quita (si no se arrastra)
+    dragging = true;
+    box.setPointerCapture?.(ev.pointerId);
+    show(i);
+  });
+  box.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    const i = at(ev);
+    if (state.priceTip[id] !== day[i].time) { start = null; show(i); }
+  });
+  const end = () => { if (dragging && start != null) show(null); dragging = false; start = null; };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => { dragging = false; start = null; });
+  box.addEventListener("click", (ev) => ev.stopPropagation());
+  const kept = day.findIndex((p) => p.time === state.priceTip[id]);
+  if (kept >= 0) show(kept);
+}
+
 function renderHoyBottom() {
   const now = new Date();
   // Trayecto de quien ha entrado
@@ -1611,6 +1661,7 @@ function renderEnergy() {
     </div>
     <div class="bars">${priceBars(e.today, e, now)}</div>
     <div class="axis"><span>0</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>18</span><span>21</span><span>23</span></div>` + staleNote(block);
+  tapPriceBars($("energy").querySelector(".bars"), "hoy", e.today);
 
   const full = e.recommendations.filter((r) => r.carga?.completa).map((r) => `<div class="rec ok"><span class="e">${esc(r.emoji)}</span>
     <div class="t"><small>${esc(r.nombre)}</small><b>No hace falta cargar</b>
@@ -1791,6 +1842,7 @@ function renderTrips() {
     const bars = e.tomorrow.map((p) => `<div class="bar" style="height:${Math.max(3, (p.eur_kwh / tmax) * 100)}%;background:${priceColor(p.eur_kwh, ref.min, ref.max)}"></div>`).join("");
     $("tomorrow").innerHTML = head("📅", "Luz mañana", "#F5A623", `<span class="pill" style="--tint:var(--ink-soft)">mín ${euros(tmin)} · máx ${euros(tmax)}</span>`)
       + `<div class="bars">${bars}</div><div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>`;
+    tapPriceBars($("tomorrow").querySelector(".bars"), "manana", e.tomorrow);
   } else {
     $("tomorrow").innerHTML = head("📅", "Luz mañana", "#F5A623") + `<p class="empty">Red Eléctrica publica el precio de mañana sobre las 20:30.</p>`;
   }
