@@ -154,9 +154,38 @@ def test_summary_sizes_the_car_charge_and_says_when_it_is_full():
     prices = day(datetime(2026, 11, 12), [0.08] * 8 + [0.2] * 16)
     s = energy.summary(prices, datetime(2026, 11, 12, 0, 5), [CAR], car={"falta_kwh": 14.0, "bateria": 63, "limite": 80})
     r = s["recommendations"][0]
-    assert r["tramo"]["end"] == "2026-11-12T02:00" and r["coste"]["kwh"] == 14.0 and r["carga"]["completa"] is False
+    # Empieza ya (00:05), no a las 00:00: dos horas a 7 kW acaban a las 02:05
+    assert r["tramo"]["start"] == "2026-11-12T00:05" and r["tramo"]["end"] == "2026-11-12T02:05"
+    assert r["coste"]["kwh"] == 14.0 and r["carga"]["completa"] is False
     full = energy.summary(prices, datetime(2026, 11, 12, 21), [CAR], car={"falta_kwh": 0.0, "bateria": 80, "limite": 80})
     assert full["recommendations"][0]["carga"]["completa"] and full["recommendations"][0]["tramo"] is None
     assert full["wait_for_tomorrow"] is False  # coche lleno: no hay nada que esperar
     # Sin datos del coche, como siempre: 4 horas fijas
     assert "carga" not in energy.summary(prices, datetime(2026, 11, 12, 0, 5), [CAR])["recommendations"][0]
+
+
+# Precios del 14 de diciembre de 2026 por la tarde (captura del panel a las 15:49)
+TARDE = [0.21, 0.20, 0.195, 0.193, 0.193, 0.195, 0.205, 0.225, 0.26, 0.24, 0.265, 0.245, 0.24, 0.236,
+         0.179, 0.185, 0.205, 0.225, 0.295, 0.30, 0.33, 0.31, 0.25, 0.22]
+
+
+def test_the_hour_in_progress_only_counts_what_is_left_of_it():
+    prices = day(datetime(2026, 12, 14), TARDE)
+    now = datetime(2026, 12, 14, 15, 49)
+    w = energy.cheapest_window(prices, now, 2)
+    # Antes: «15:00–17:00» con la hora de las 15 entera, aunque solo quedaban 11 minutos
+    assert w.start >= now.replace(second=0)
+    expected = min(
+        [(11 / 60 * 0.185 + 0.205 + 49 / 60 * 0.225) / 2] +
+        [(TARDE[h] + TARDE[h + 1]) / 2 for h in range(16, 23)])
+    assert w.avg == pytest.approx(expected)
+    c = energy.window_cost(prices, w, {"kwh": 0.65})
+    assert c["eur"] == pytest.approx(round(0.65 * w.avg, 2))
+
+
+def test_car_charge_starting_now_counts_only_the_rest_of_the_hour():
+    # Lunes a las 15:49, llano a 4,5 kW: 6,7 kWh no caben en 15:00–16:29 si ya son las 15:49
+    prices = day(datetime(2026, 12, 14), TARDE)
+    w, cost = energy.charge_window(prices, datetime(2026, 12, 14, 15, 49), 6.7, CAR, tax_factor=1.0)
+    assert w.start >= datetime(2026, 12, 14, 15, 49)
+    assert (w.end - w.start).total_seconds() / 3600 == pytest.approx(6.7 / 4.5, abs=1 / 60)

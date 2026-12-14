@@ -64,20 +64,48 @@ def _day_averages(prices: list[HourPrice]) -> dict[date, float]:
     return {d: sum(v) / len(v) for d, v in by_day.items()}
 
 
+def _hour(t: datetime) -> datetime:
+    return t.replace(minute=0, second=0, microsecond=0)
+
+
+def _pieces(by_hour: dict[datetime, float], start: datetime, end: datetime) -> list[tuple[datetime, float, float]] | None:
+    """[start, end) troceado por horas: (hora, fracción de hora, precio). None si falta el precio de alguna."""
+    out, t = [], start
+    while t < end:
+        h = _hour(t)
+        if h not in by_hour:
+            return None
+        nxt = min(h + timedelta(hours=1), end)
+        out.append((h, (nxt - t).total_seconds() / 3600, by_hour[h]))
+        t = nxt
+    return out
+
+
+def _starts(prices: list[HourPrice], now: datetime) -> list[datetime]:
+    """Dónde puede empezar un tramo: ya mismo (la hora en curso solo cuenta lo que queda de ella) o a una hora en punto
+    posterior. Así, a las 15:49 no se recomienda «15:00–17:00» con el precio de una hora de las 15 que ya ha pasado."""
+    first = now.replace(second=0, microsecond=0)
+    return [first] + sorted({p.time for p in prices if p.time > first})
+
+
 def cheapest_window(prices: list[HourPrice], now: datetime, hours: int) -> Window | None:
-    """El tramo de `hours` horas seguidas más barato desde esta hora (hoy o mañana), si está por debajo de la media de su día."""
-    start_hour = now.replace(minute=0, second=0, microsecond=0)
+    """El tramo de `hours` horas seguidas más barato desde ahora (hoy o mañana), si está por debajo de la media de su día."""
     until = datetime.combine(now.date() + timedelta(days=2), datetime.min.time())
-    candidates = sorted((p for p in prices if start_hour <= p.time < until), key=lambda p: p.time)
-    windows = [candidates[i:i + hours] for i in range(len(candidates) - hours + 1)]
-    windows = [w for w in windows if _consecutive(w)]
-    if not windows:
+    by_hour = {p.time: p.eur_kwh for p in prices}
+    best = None
+    for start in _starts(prices, now):
+        end = start + timedelta(hours=hours)
+        if end > until:
+            break
+        pieces = _pieces(by_hour, start, end)
+        if pieces is None:
+            continue
+        avg = sum(f * v for _, f, v in pieces) / hours
+        if best is None or avg < best.avg - 1e-12:
+            best = Window(start, end, avg)
+    if best is None or best.avg > _day_averages(prices).get(best.start.date(), float("inf")):
         return None
-    best = min(windows, key=lambda w: sum(p.eur_kwh for p in w))
-    avg = sum(p.eur_kwh for p in best) / hours
-    if avg > _day_averages(prices).get(best[0].time.date(), float("inf")):
-        return None
-    return Window(best[0].time, best[-1].time + timedelta(hours=1), avg)
+    return best
 
 
 def most_expensive_today(prices: list[HourPrice], now: datetime, hours: int = 3) -> Window | None:
@@ -102,20 +130,19 @@ def period(t: datetime, holidays: frozenset[date] = frozenset()) -> str:
 def window_cost(prices: list[HourPrice], window: Window, rec: dict, holidays: frozenset[date] = frozenset(),
                 tax_factor: float = 1.0) -> dict | None:
     """kWh y € (con impuestos) del tramo: a la potencia de cada periodo o con el consumo de un ciclo."""
-    hours = [p for p in prices if window.start <= p.time < window.end]
-    if not hours:
+    pieces = _pieces({p.time: p.eur_kwh for p in prices}, window.start, window.end)
+    if not pieces:
         return None
+    total = sum(f for _, f, _ in pieces)
     if rec.get("kwh"):
         kwh = float(rec["kwh"])
-        eur = sum(kwh / len(hours) * p.eur_kwh for p in hours)
+        eur = sum(kwh * f / total * v for _, f, v in pieces)
     elif rec.get("potencia_kw"):
-        pk = rec["potencia_kw"]
-        kw = (lambda t: float(pk.get(period(t, holidays), 0))) if isinstance(pk, dict) else (lambda t: float(pk))
-        kwh = sum(kw(p.time) for p in hours)
-        eur = sum(kw(p.time) * p.eur_kwh for p in hours)
+        kwh = sum(_power(rec, h, holidays) * f for h, f, _ in pieces)
+        eur = sum(_power(rec, h, holidays) * f * v for h, f, v in pieces)
     else:
         return None
-    periods = sorted({period(p.time, holidays) for p in hours}, key=["valle", "llano", "punta"].index)
+    periods = sorted({period(h, holidays) for h, _, _ in pieces}, key=["valle", "llano", "punta"].index)
     return {"kwh": round(kwh, 2), "eur": round(eur * tax_factor, 2), "periodos": periods}
 
 
@@ -128,34 +155,33 @@ def charge_window(prices: list[HourPrice], now: datetime, need_kwh: float, rec: 
                   holidays: frozenset[date] = frozenset(), tax_factor: float = 1.0) -> tuple[Window, dict] | None:
     """El tramo seguido más barato que mete `need_kwh` en el coche, a la potencia de cada periodo. Dura lo que haga
     falta (la última hora puede quedar a medias). Como los demás tramos, solo si sale por debajo de la media del día."""
-    start_hour = now.replace(minute=0, second=0, microsecond=0)
-    hours = sorted((p for p in prices if p.time >= start_hour), key=lambda p: p.time)
+    by_hour = {p.time: p.eur_kwh for p in prices}
     best = None
-    for i in range(len(hours)):
+    for start in _starts(prices, now):
         got = cost = 0.0
-        end = None
-        for j, p in enumerate(hours[i:]):
-            if j and p.time != hours[i + j - 1].time + timedelta(hours=1):
-                break  # hueco en los precios
-            kw = _power(rec, p.time, holidays)
+        end, t = None, start
+        while _hour(t) in by_hour:
+            h = _hour(t)
+            kw = _power(rec, h, holidays)
             if kw <= 0:
                 break
-            part = min(1.0, (need_kwh - got) / kw)
+            left = (h + timedelta(hours=1) - t).total_seconds() / 3600  # lo que queda de esta hora
+            part = min(left, (need_kwh - got) / kw)
             got += kw * part
-            cost += kw * part * p.eur_kwh
+            cost += kw * part * by_hour[h]
             if got >= need_kwh - 1e-9:
-                end = p.time + timedelta(minutes=round(part * 60))
+                end = t + timedelta(minutes=round(part * 60))
                 break
+            t = h + timedelta(hours=1)  # si falta el precio de la hora siguiente, hay un hueco y se acaba
         if end is not None and (best is None or cost < best[0] - 1e-9):
-            best = (cost, hours[i].time, end)
+            best = (cost, start, end)
     if best is None:
         return None
     cost, start, end = best
     avg = cost / need_kwh
     if avg > _day_averages(prices).get(start.date(), float("inf")):
         return None
-    used = [p for p in hours if start <= p.time < end]
-    periods = sorted({period(p.time, holidays) for p in used}, key=["valle", "llano", "punta"].index)
+    periods = sorted({period(h, holidays) for h, _, _ in _pieces(by_hour, start, end) or []}, key=["valle", "llano", "punta"].index)
     return Window(start, end, avg), {"kwh": round(need_kwh, 1), "eur": round(cost * tax_factor, 2), "periodos": periods}
 
 
