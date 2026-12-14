@@ -256,7 +256,13 @@ def test_plan_shopping_includes_every_meal_but_not_basics(plan_mode):
     assert view["tomas"] == menu.TOMAS
 
 
-def test_swapping_in_a_plan_week(plan_mode, tmp_path):
+def test_swapping_in_a_plan_week(plan_mode, tmp_path, monkeypatch):
+    # Hoy, en la semana del sábado: si no, swap() descarta los cambios de semanas pasadas y el test caduca
+    class Hoy(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 5)
+    monkeypatch.setattr(menu, "date", Hoy)
     s = menu.Store(tmp_path / "menu.json")
     sat = date(2026, 12, 5)  # sábado de la semana del plan de febrero
     assert s.swap(sat, "cena") is False                         # la cena libre no se cambia
