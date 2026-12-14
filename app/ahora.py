@@ -50,8 +50,10 @@ def cheap_window(luz: dict | None, now: datetime) -> list[dict]:
         if r.get("id") == "coche" or not r.get("tramo"):
             continue
         start = datetime.fromisoformat(r["tramo"]["start"])
-        # Desde `antes` minutos antes hasta 15 min después de empezar: luego el tramo se recalcula desde la hora nueva
-        if start - timedelta(minutes=antes) <= now < start + timedelta(minutes=15):
+        # Desde `antes` minutos antes hasta 15 min después de su hora en punto. Un tramo que empieza «ya» (a las 15:49)
+        # empieza a la hora que marca el reloj y se mueve con él: se cuenta desde las 15:00, como antes
+        hour = start.replace(minute=0)
+        if start - timedelta(minutes=antes) <= now < hour + timedelta(minutes=15):
             by_start.setdefault(start, []).append(r)
     out = []
     for start, recs in sorted(by_start.items()):
