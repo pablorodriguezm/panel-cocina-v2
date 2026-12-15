@@ -1402,39 +1402,39 @@ function priceBars(day, e, now) {
   }).join("");
 }
 
-// Gráficas de la luz que se tocan: el dedo sobre la gráfica (en cualquier altura, las barras son finas) marca la
-// hora más cercana y enseña su precio en un globo; se puede arrastrar para recorrerla. Otro toque en la misma hora o
-// a los 8 s se quita. La hora elegida sobrevive a los repintados de la vista (state.priceTip, por gráfica).
-function tapPriceBars(box, id, day) {
-  if (!box || !day.length) return;
+// Gráficas de barras que se tocan: el dedo sobre la gráfica (en cualquier altura, las barras son finas) marca la
+// barra más cercana y enseña su dato en un globo; se puede arrastrar para recorrerla. Otro toque en la misma barra o
+// a los 8 s se quita. La barra elegida sobrevive a los repintados de la vista (state.priceTip, por gráfica, por su
+// hora). items[i] es el dato de la barra i (con .time) o null si esa barra está vacía; tip(i) da el HTML del globo.
+function tapBars(box, id, items, tip) {
+  if (!box || !items.length) return;
   box.classList.add("tap");
   const bars = [...box.querySelectorAll(".bar")];
   const show = (i) => {
     box.querySelector(".bar-tip")?.remove();
     bars.forEach((b) => b.classList.remove("sel"));
     clearTimeout(state.priceTipTimer?.[id]);
-    if (i == null) { delete state.priceTip[id]; return; }
-    const p = day[i], s = localTime(p.time);
-    const f = day[i + 1] ? localTime(day[i + 1].time) : new Date(s.getTime() + 3600e3);
-    state.priceTip[id] = p.time;
+    if (i == null || !items[i]) { delete state.priceTip[id]; return; }
+    state.priceTip[id] = items[i].time;
     bars[i].classList.add("sel");
-    const tip = document.createElement("div");
-    tip.className = "bar-tip";
-    tip.innerHTML = `<small>${hm(s)}–${hm(f)}</small><b>${euros(p.eur_kwh)} €/kWh</b>`;
-    box.appendChild(tip);
+    const el = document.createElement("div");
+    el.className = "bar-tip";
+    el.innerHTML = tip(i);
+    box.appendChild(el);
     // Centrado sobre su barra, sin salirse de la gráfica
     const x = bars[i].offsetLeft + bars[i].offsetWidth / 2;
-    tip.style.left = `${Math.min(Math.max(x - tip.offsetWidth / 2, 0), box.clientWidth - tip.offsetWidth)}px`;
+    el.style.left = `${Math.min(Math.max(x - el.offsetWidth / 2, 0), box.clientWidth - el.offsetWidth)}px`;
     state.priceTipTimer = { ...state.priceTipTimer, [id]: setTimeout(() => show(null), 8000) };
   };
   const at = (ev) => {
     const r = box.getBoundingClientRect();
     return Math.min(bars.length - 1, Math.max(0, Math.floor(((ev.clientX - r.left) / r.width) * bars.length)));
   };
+  const timeAt = (i) => items[i]?.time;
   let dragging = false, start = null;
   box.addEventListener("pointerdown", (ev) => {
     const i = at(ev);
-    start = state.priceTip[id] === day[i].time ? i : null;  // tocar la que ya está elegida la quita (si no se arrastra)
+    start = timeAt(i) != null && state.priceTip[id] === timeAt(i) ? i : null;  // tocar la elegida la quita (si no se arrastra)
     dragging = true;
     box.setPointerCapture?.(ev.pointerId);
     show(i);
@@ -1442,14 +1442,26 @@ function tapPriceBars(box, id, day) {
   box.addEventListener("pointermove", (ev) => {
     if (!dragging) return;
     const i = at(ev);
-    if (state.priceTip[id] !== day[i].time) { start = null; show(i); }
+    if (state.priceTip[id] !== timeAt(i)) { start = null; show(i); }
   });
   const end = () => { if (dragging && start != null) show(null); dragging = false; start = null; };
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", () => { dragging = false; start = null; });
   box.addEventListener("click", (ev) => ev.stopPropagation());
-  const kept = day.findIndex((p) => p.time === state.priceTip[id]);
+  const kept = items.findIndex((p) => p && p.time === state.priceTip[id]);
   if (kept >= 0) show(kept);
+}
+
+// Hora de la barra i («14:00–15:00»), hasta la siguiente o una hora después (el día del cambio de hora tiene 25)
+function barHours(items, i) {
+  const s = localTime(items[i].time);
+  const f = items[i + 1] ? localTime(items[i + 1].time) : new Date(s.getTime() + 3600e3);
+  return `${hm(s)}–${hm(f)}`;
+}
+
+// Luz hoy y Luz mañana: la hora y su precio
+function tapPriceBars(box, id, day) {
+  tapBars(box, id, day, (i) => `<small>${barHours(day, i)}</small><b>${euros(day[i].eur_kwh)} €/kWh</b>`);
 }
 
 function renderHoyBottom() {
@@ -1779,8 +1791,7 @@ function renderHeatCost() {
   }
   const now = new Date(), n = h.ahora, air = n.mejor === "aire";
   const max = Math.max(h.gas.eur_kwh_calor, ...h.horas.map((x) => x.aire)) * 1.1;
-  const bars = h.horas.map((x) => `<div class="bar" style="height:${Math.max(3, (x.aire / max) * 100)}%;background:${x.mejor === "aire" ? AIR : GAS}"
-      title="${localTime(x.time).getHours()} h · ${x.temp}° · aire ${euros(x.aire)} €"></div>`).join("");
+  const bars = h.horas.map((x) => `<div class="bar" style="height:${Math.max(3, (x.aire / max) * 100)}%;background:${x.mejor === "aire" ? AIR : GAS}"></div>`).join("");
   // Unas seis marcas en el eje, también cuando solo quedan unas pocas horas con precio
   const step = Math.max(1, Math.ceil(h.horas.length / 6));
   const ticks = h.horas.filter((_, i) => i % step === 0).map((x) => `<span>${localTime(x.time).getHours()}</span>`).join("");
@@ -1797,6 +1808,11 @@ function renderHeatCost() {
     <div class="axis">${ticks}</div>
     <p class="note hc-sum">${gasHours} Ahora la luz está a <b>${euros(n.pvpc)} €/kWh</b>; con ${Math.round(n.temp)}° fuera,
       el aire sale más barato mientras esté por debajo de <b>${euros(h.empate_pvpc)} €/kWh</b> (precio PVPC, como en «Luz hoy»).</p>${outdoorNote(h.exterior)}${realAir(h.real)}`;
+  tapBars(el.querySelector(".bars"), "calefaccion", h.horas, (i) => {
+    const x = h.horas[i];
+    return `<small>${barHours(h.horas, i)} · ${Math.round(x.temp)}° fuera · mejor ${x.mejor === "aire" ? "el aire" : "el gas"}</small>
+      <b>❄️ ${euros(x.aire)} € · 🔥 ${euros(h.gas.eur_kwh_calor)} €</b>`;
+  });
 }
 
 function renderCar() {
@@ -2294,14 +2310,20 @@ function renderConsumption() {
   const priceOf = (t) => e?.today.find((p) => p.time === t)?.eur_kwh;
   const slots = Array.from({ length: Math.max(24, hours.length) }, (_, i) => hours[i]); // 25 el día del cambio de hora
   const bars = slots.map((h) => h
-    ? `<div class="bar" style="height:${Math.max(3, (h.kwh / maxK) * 100)}%;background:${priceOf(h.time) != null ? priceColor(priceOf(h.time), e.min, e.max) : "var(--ink-muted)"}"
-        title="${h.time.slice(11)} · ${h.kwh.toLocaleString(ES)} kWh"></div>`
+    ? `<div class="bar" style="height:${Math.max(3, (h.kwh / maxK) * 100)}%;background:${priceOf(h.time) != null ? priceColor(priceOf(h.time), e.min, e.max) : "var(--ink-muted)"}"></div>`
     : `<div class="bar empty-bar"></div>`).join("");
   const total = c.hoy_kwh != null ? `<span class="pill" style="--tint:#3F7FD9">${c.hoy_kwh.toLocaleString(ES, { maximumFractionDigits: 1 })} kWh${c.hoy_eur != null ? ` · ${c.hoy_eur.toLocaleString(ES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</span>` : "";
   $("power-hours").innerHTML = head("📊", "Hoy, hora a hora", "#3F7FD9", total) + (hours.length
     ? `<div class="bars">${bars}</div><div class="axis"><span>0</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>18</span><span>21</span><span>23</span></div>
        <p class="note" style="margin-top:8px">Cada barra, del color del precio de la luz a esa hora.${c.horas_fuente === "potencia" ? " Calculado con la potencia de la casa." : ""}</p>`
     : `<p class="empty">Añade la potencia de la casa (consumo → potencia_total) o un contador de energía (consumo → energia_total) en config.yaml.</p>`);
+  // Tocar una barra: su hora, los kWh y lo que han costado con el precio de esa hora
+  tapBars($("power-hours").querySelector(".bars"), "consumo", slots, (i) => {
+    const h = slots[i], p = priceOf(h.time);
+    const kwh = h.kwh.toLocaleString(ES, { maximumFractionDigits: h.kwh >= 10 ? 1 : 2 });
+    return `<small>${barHours(slots, i)}${p != null ? ` · luz a ${euros(p)} €/kWh` : ""}</small>
+      <b>${kwh} kWh${h.eur != null ? ` · ${h.eur.toLocaleString(ES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</b>`;
+  });
 
   const devs = c.aparatos || [];
   const ref = Math.max(1, c.ahora_w || 0, ...devs.map((d) => d.w || 0));
