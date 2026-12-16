@@ -50,3 +50,19 @@ def test_fuera_de_la_copia(excluido, ruta):
 ])
 def test_dentro_de_la_copia(excluido, ruta):
     assert not excluido(ruta)
+
+
+def test_el_token_no_sale_en_los_registros():
+    # La herramienta de copias escribe en su registro la orden de cada etiqueta: el token no puede ir en ninguna.
+    # Lo lleva el contenedor del volcado en su entorno y el aviso es un guion suyo que lo lee al ejecutarse.
+    servicios = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    etiquetas = [e for s in servicios.values() for e in s.get("labels", [])]
+    assert not any("PANEL_TOKEN" in e for e in etiquetas)
+    aviso = [e for e in etiquetas if e.startswith("docker-volume-backup.copy-post=")]
+    assert aviso == ["docker-volume-backup.copy-post=/bin/sh /avisar.sh"]
+    volcado = servicios["volcado"]
+    assert "PANEL_TOKEN" in volcado["environment"]
+    guion = volcado["command"][0]
+    assert "cat > /avisar.sh <<'FIN'" in guion and "$$PANEL_TOKEN" in guion
+    # Si el aviso no llega (token cambiado, panel caído), que se vea en el registro en vez de tragárselo
+    assert "|| true" not in guion
