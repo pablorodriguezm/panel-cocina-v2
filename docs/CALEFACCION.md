@@ -127,20 +127,21 @@ grado de frío). Para convertirlo en un rendimiento real hace falta la misma cue
 Es una aproximación (el sol, el viento y la temperatura de consigna cambian de un periodo a otro), y solo vale con
 periodos claros de «solo aire» y «solo caldera». El paso 1 aún no está automatizado: se hace con una factura.
 
-### Facturas de gas
+### Facturas de gas y horas de caldera
 
-Para el paso 1. La TUR.1 de Curenergía, lectura real salvo la de verano. El agua caliente gasta muy poco
-(0,4–1,5 kWh al día en verano), así que en invierno casi todo el gas es calefacción.
+Para el paso 1. La TUR.1 de Curenergía (lectura real salvo la de verano) y las horas de caldera encendida del
+termostato Netatmo (API de Netatmo, `getmeasure` con `sum_boiler_on` por día; coinciden con las de su app). El agua
+caliente gasta muy poco: 0,4–1,5 kWh al día sin calefacción.
 
-| Periodo | Días | kWh | kWh/día | Notas |
+| Periodo | Días | kWh de gas | Horas de caldera | kWh de gas por hora* |
 |---|---|---|---|---|
-| 07/10 – 03/12/2025 | 57 | 337 | 5,9 | |
-| 03/12/2025 – 05/02/2026 | 64 | 1.657 | 25,9 | El mejor periodo de «solo caldera» si el aire no calentó |
-| 05/02 – 06/04/2026 | 60 | 595 | 9,9 | |
-| 06/04 – 03/06/2026 | 58 | 85 | 1,5 | |
-| 03/06 – 11/08/2026 | 69 | 74 | 1,1 | Lectura estimada |
-| 11/08 – 01/10/2026 | 51 | 21 | 0,4 | Solo agua caliente |
-| 01/10 – 03/12/2026 | 63 | 358 | 5,7 | Netatmo: 0 h de caldera en octubre, 29 h en noviembre |
+| 07/10 – 03/12/2025 | 57 | 337 | 35,5 | 8,4 |
+| 03/12/2025 – 05/02/2026 | 64 | 1.657 | 207,9 | 7,8 |
+| 05/02 – 06/04/2026 | 60 | 595 | 70,8 | 7,8 |
+| 06/04 – 03/06/2026 | 58 | 85 | 0 | — (solo agua caliente: 1,5 kWh/día) |
+| 03/06 – 11/08/2026 | 69 | 74 | 0 | — (lectura estimada) |
+| 11/08 – 01/10/2026 | 51 | 21 | 0,2 | — (solo agua caliente: 0,4 kWh/día) |
+| 01/10 – 03/12/2026 | 63 | 358 | 37,9 | 8,3 |
 
-Con las horas de caldera de la app de Netatmo para el mismo periodo sale el gas por hora encendida (con la de
-otoño de 2026: unos 7–8,5 kWh por hora, restando ~1 kWh/día de agua caliente).
+\* Restando 0,7 kWh/día de agua caliente; con 1,2 kWh/día baja unas 0,3. Sale **unos 8 kWh de gas por hora de
+caldera** (≈ 7 kWh de calor con el rendimiento de 0,90), muy estable de un invierno a otro.
