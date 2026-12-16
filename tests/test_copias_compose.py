@@ -32,6 +32,11 @@ def test_el_destino_no_se_recorre(copia):
     # Los volcados van aparte, en /backup/bases-de-datos
     "/backup/volumenes/copias_volcados/_data/teslamate-db.sql.gz",
     "/backup/AppData/immich/library/foto.jpg",
+    # Immich instalado desde la tienda de ZimaOS (BigBear): las fotos en upload/ (~280 GB) y los modelos, que se bajan solos
+    "/backup/AppData/big-bear-immich/upload/library/admin/2024/IMG_0001.HEIC",
+    "/backup/AppData/big-bear-immich/upload/thumbs/x/y.webp",
+    "/backup/AppData/big-bear-immich/model-cache/clip/modelo.onnx",
+    "/backup/AppData/big-bear-immich/pgdata/base/1",
     "/backup/volumenes/teslamate_teslamate-db/_data/pgdata/base/1",
 ])
 def test_fuera_de_la_copia(excluido, ruta):

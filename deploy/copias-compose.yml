@@ -53,8 +53,9 @@ services:
       BACKUP_PRUNING_PREFIX: "zimaos-"
       BACKUP_RETENTION_DAYS: "${RETENCION_DIAS:-14}"
       # Fuera de la copia: las carpetas de datos de PostgreSQL (van en los volcados), el propio destino (el volumen
-      # del Synology), las fotos y miniaturas de Immich, y cachés que se regeneran solas
-      BACKUP_EXCLUDE_REGEXP: "(/(pg_?data|postgres(ql)?|[^/]*_pg_?data|[^/]*_postgres[^/]*|copias_volcados|copias_synology)/|/AppData/immich/([^/]+/)?(library|upload|thumbs|encoded-video|profile)/|/(cache|Cache|\\.cache|logs)/)"
+      # del Synology), las fotos, miniaturas y modelos de Immich (en ZimaOS está en AppData/big-bear-immich, con las
+      # fotos en upload/: unos 280 GB que no caben en el disco mientras se empaqueta), y cachés que se regeneran solas
+      BACKUP_EXCLUDE_REGEXP: "(/(pg_?data|postgres(ql)?|[^/]*_pg_?data|[^/]*_postgres[^/]*|copias_volcados|copias_synology)/|/AppData/(big-bear-)?immich/([^/]+/)?(library|upload|thumbs|encoded-video|profile|model-cache)/|/(cache|Cache|\\.cache|logs)/)"
       EXEC_FORWARD_OUTPUT: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
