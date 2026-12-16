@@ -31,6 +31,7 @@ GET  /api/casa            → calefacción, aire, temperaturas y música
 GET  /api/musica          → «Sonando ahora»: lo que suena en el Echo de la cocina; GET /api/musica/caratula, su carátula
 GET  /api/casa/historial  → ayer y hoy de cada estancia: gráfica del día, «vs. ayer» y rango de 24 h
 GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy por horas
+GET  /api/gas             → gasto de gas en directo: horas de caldera de Netatmo, kWh y € (docs/GAS.md)
 POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
 GET /api/usuario/{id}     → lo de cada uno: su trayecto
 GET /api/usuarios         → avatares de la pantalla de bloqueo y ajustes de pantalla
@@ -52,7 +53,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -137,6 +138,9 @@ async def lifespan(_: FastAPI):
     # Lo que mide el contador (Datadis): una vez al día, solo con DATADIS_USUARIO y DATADIS_CLAVE
     state["datadis"] = datadis.Datadis(None if DEMO else client)
     datadis_task = asyncio.create_task(state["datadis"].run()) if state["datadis"].configured() and not DEMO else None
+    # El gasto de gas en directo: horas de caldera de Netatmo cada 10 min, solo con NETATMO_* en Portainer
+    state["gas"] = gas.Gas(None if DEMO else client)
+    gas_task = asyncio.create_task(state["gas"].run()) if state["gas"].configured() and not DEMO else None
     # «Ahora importa»: la potencia de los aparatos de ahora.ciclos cada 30 s, para avisar al terminar un ciclo
     state["cycles"] = ahora.Cycles(None if DEMO else ha)
     if DEMO:
@@ -161,6 +165,8 @@ async def lifespan(_: FastAPI):
         cycles_task.cancel()
     if datadis_task:
         datadis_task.cancel()
+    if gas_task:
+        gas_task.cancel()
     charger_task.cancel()
     kitchen_task.cancel()
     if task:
@@ -282,7 +288,7 @@ async def _alerts() -> list[dict]:
                         shelly=state["shelly"].status, backups=state["backups"].status(),
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
                         podcasts=state["podcasts"].status(), charger=state["charger"].health(),
-                        meter=state["datadis"].health(), bosch=state["bosch"], guests=state["unifi"].status(),
+                        meter=state["datadis"].health(), gas=state["gas"].health(), bosch=state["bosch"], guests=state["unifi"].status(),
                         car=(await state["car"].get())["data"])
 
 
@@ -335,6 +341,12 @@ async def home_house_history():
 @app.get("/api/consumo")
 async def home_consumption():
     return await state["consumption"].get()
+
+
+@app.get("/api/gas")
+async def gas_spend():
+    """Lo que se va gastando de gas: horas de caldera (Netatmo) × kWh por hora + agua caliente, en kWh y €."""
+    return {"data": demo.gas_spend() if DEMO else state["gas"].view()}
 
 
 @app.get("/api/contador")
@@ -400,6 +412,7 @@ async def health():
     out["cocina"] = state["kitchen"].health()
     out["cargador"] = state["charger"].health()
     out["datadis"] = state["datadis"].health()
+    out["gas_netatmo"] = state["gas"].health()
     car = (await state["car"].get())["data"] or {}
     out["coche_datos"] = {k: car.get(k) for k in ("bateria", "limite_carga", "enchufado", "en_casa", "ubicacion", "no_existen")}
     out["podcasts"] = state["podcasts"].status()

@@ -2288,6 +2288,7 @@ const watts = (w) => w == null ? "–" : w >= 1000 ? `${(w / 1000).toLocaleStrin
 
 function renderConsumption() {
   renderMeter();
+  renderGas();
   const block = state.power;
   const c = block?.data;
   if (!c) {
@@ -2341,6 +2342,11 @@ async function loadConsumption() {
   // El contador (Datadis) cambia una vez al día: basta con pedirlo cada 10 minutos
   if (!state.meterAt || Date.now() - state.meterAt > 600_000) {
     try { state.meter = (await getJSON("/api/contador")).data; state.meterAt = Date.now(); }
+    catch (e) { console.warn(e); }
+  }
+  // El gas (horas de caldera de Netatmo): el panel las pide cada 10 minutos; aquí, cada 5
+  if (!state.gasAt || Date.now() - state.gasAt > 300_000) {
+    try { state.gas = (await getJSON("/api/gas")).data; state.gasAt = Date.now(); }
     catch (e) { console.warn(e); }
   }
   if (state.view === "consumo") renderConsumption();
@@ -2402,6 +2408,33 @@ function renderMeter() {
     ${last ? `<h3 class="mt-h">Potencia máxima · ${monthName(last.mes).toLowerCase()}</h3>${row("p1", "P1 · punta y llano")}${row("p2", "P2 · valle")}
       ${history ? `<p class="note mt-hist">${history}</p>` : ""}` : ""}
     ${m.error ? `<p class="stale">Datadis: ${esc(m.error)}</p>` : ""}`;
+}
+
+// Lo que se va gastando de gas: horas de caldera de Netatmo × kWh por hora + agua caliente, con la TUR del día
+const hours1 = (h) => h == null ? "–" : `${h.toLocaleString(ES, { maximumFractionDigits: h >= 10 ? 0 : 1 })} h`;
+
+function renderGas() {
+  const g = state.gas, el = $("gas-spend");
+  el.hidden = !g;
+  if (!g) return;
+  const tint = "#E0663A";
+  if (!g.actualizado) {
+    el.innerHTML = head("🔥", "Gas", tint) +
+      `<p class="empty">${g.error ? `Netatmo: ${esc(g.error)}` : "Esperando las horas de caldera de Netatmo…"}</p>`;
+    return;
+  }
+  const shortDay = (iso) => new Date(iso + "T12:00").toLocaleDateString(ES, { day: "numeric", month: "short" }).replace(".", "");
+  const stat = (label, b, total) => `<div class="mt-stat"><span>${label}</span>
+      <b>${b.eur != null ? eur2(b.eur) : "–"}</b>
+      <em>${hours1(b.horas)} de caldera · ${kwh1(b.kwh)} kWh</em>
+      ${total && b.eur_total != null ? `<em class="mt-bill">≈ ${eur2(b.eur_total)} con fijos</em>` : ""}</div>`;
+  const reading = g.lectura ? `<p class="note gas-read">Desde la lectura del ${shortDay(g.lectura.desde)}: <b>${eur2(g.lectura.eur)}</b>
+      (${kwh1(g.lectura.kwh)} kWh, ${hours1(g.lectura.horas)})${g.lectura.eur_total != null ? ` · ≈ ${eur2(g.lectura.eur_total)} con fijos` : ""}</p>` : "";
+  el.innerHTML = head("🔥", "Gas", tint, g.eur_kwh != null ? `<span class="pill" style="--tint:${tint}">${euros(g.eur_kwh)} €/kWh</span>` : "") + `
+    <div class="mt-stats gas-stats">${stat("Hoy", g.hoy)}${stat("Ayer", g.ayer)}${stat("Este mes", g.mes, true)}</div>
+    ${reading}
+    <p class="note">Estimado: ${kwh1(g.kwh_por_hora)} kWh por hora de caldera (Netatmo) y ${kwh1(g.agua_caliente_kwh_dia)} kWh al día de agua caliente.</p>
+    ${g.error ? `<p class="stale">Netatmo: ${esc(g.error)}</p>` : ""}`;
 }
 
 // ---------- Tareas: Recordatorios ----------

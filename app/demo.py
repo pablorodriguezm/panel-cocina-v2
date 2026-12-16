@@ -292,6 +292,19 @@ def meter() -> dict:
     return {**datadis.summary(store, today), "error": None}
 
 
+def gas_spend() -> dict:
+    """Gasto de gas ficticio: horas de caldera de invierno, más por la mañana y por la noche."""
+    import random
+    from . import gas
+    rnd = random.Random(11)
+    now = datetime.now(config.zone())
+    days, d = {}, now.date() - timedelta(days=70)
+    while d <= now.date():
+        days[d.isoformat()] = rnd.uniform(1.5, 5.5) * 3600 * (min(1.0, now.hour / 20) if d == now.date() else 1)
+        d += timedelta(days=1)
+    return {**gas.summary(days, now), "actualizado": now.replace(second=0).isoformat(timespec="seconds"), "error": None}
+
+
 def finished_cycle(cycles) -> None:
     """«Ahora importa»: la lavadora de mentira acaba de terminar (el chip se quita al tocarlo)."""
     cycles.done["sensor.lavadora_potencia"] = {"nombre": "Lavadora", "emoji": "🧺",

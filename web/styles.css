@@ -517,6 +517,11 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .mt-pow .note { font-size: 13px; margin: 3px 0 0; }
 .mt-hist { font-size: 13px; margin: 8px 0 0; }
 #meter .stale { margin: 6px 0 0; }
+.gas-stats { grid-template-columns: repeat(3, 1fr); margin-bottom: 6px; }
+.gas-stats .mt-stat b { font-size: 26px; }
+.gas-stats .mt-stat em { font-size: 13px; }
+#gas-spend .note { margin: 4px 0 0; font-size: 13px; }
+#gas-spend .gas-read b { color: var(--ink); }
 .mt-bar { position: relative; height: 8px; border-radius: 999px; background: var(--highlight); }
 .mt-bar div { height: 100%; border-radius: 999px; }
 .mt-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }

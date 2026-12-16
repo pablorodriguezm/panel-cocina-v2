@@ -15,7 +15,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   - Calendario compartido «RIM Y PABLO»: iCloud → integración CalDAV de Home Assistant → este servicio.
   - Recordatorios (listas «Compra», «Casa»…): no están en CalDAV desde iOS 13, ningún servidor puede leerlos.
     Los envía un Atajo del iPhone a `POST /api/recordatorios` (`docs/RECORDATORIOS.md`). No propongas pyicloud.
-- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze), salvo el cargador V2C (directo). La tablet nunca habla con HA.
+- **Home Assistant** es el pegamento (calendario, Tesla, trayectos con Waze), salvo el cargador V2C y las horas de caldera de Netatmo (directos). La tablet nunca habla con HA.
 - **Luz:** tarifa PVPC por horas. Precio de la API pública de REE; recomendaciones de mejores horas (coche 4 h,
   lavavajillas y lavadora 2 h). Lavavajillas y lavadora solo aconsejan; el coche sí se programa (ver «Cargador»). Cada tramo dice lo que costaría con impuestos:
   el coche a la potencia de cada periodo de la 2.0TD (7 kW en valle, cargador y potencia contratada; 4,5 kW en llano y punta) y los
@@ -25,7 +25,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
   tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
   192.168.1.227, `/write/Paused=1|0`; si está bloqueado, al reanudar también `/write/Locked=0`) y, si no contesta, por el interruptor «Pausar sesión» de la integración V2C de
-  HA (`cargador.pausa`). Única excepción a que todo pase por HA. El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
+  HA (`cargador.pausa`). Excepción a que todo pase por HA (la otra: las horas de caldera de Netatmo). El tramo se recalcula hasta que empieza y luego queda fijo. Solo manda orden
   cuando cambia lo que quiere (no se pelea con la app de V2C); al desenchufar quita su pausa. En automático solo
   con el Tesla en casa (`coche.entidades.ubicacion` en `home` y su cable puesto); con otro coche no toca nada. Botones «Cargar ya» y
   «Manual» en «Mejores horas».
@@ -77,6 +77,12 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   los términos fijos en config.yaml, y la
   potencia máxima de cada mes en P1 y P2 frente a la contratada. Llega con 1–2 días de retraso; una consulta al día.
   El CUPS no sale del servidor.
+- **Gasto de gas** (app/gas.py, `docs/GAS.md`): en Consumo, la tarjeta «Gas» con lo gastado hoy, ayer, este mes y
+  desde la última lectura (`gas.lectura`). Estimado: horas de caldera del termostato Netatmo (API de Netatmo
+  directa, `getmeasure` `sum_boiler_on`, cada 10 min; NETATMO_CLIENT_ID, NETATMO_CLIENT_SECRET y NETATMO_REFRESH_TOKEN
+  en Portainer, de una app propia en dev.netatmo.com) × 8 kWh por hora + 1 kWh/día de agua caliente, con la TUR y el
+  impuesto de `app/gas.yaml`. Solo lee; el token de refresco que rota se guarda en `/data/gas.json`. La calefacción de
+  Casa sigue por HA.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al
   Synology (SMB, carpeta `copias-zimaos`) los volcados de todas las bases PostgreSQL, `/DATA/AppData` y los volúmenes
   de Docker, sin las fotos de Immich. Avisa al panel al terminar (`POST /api/copias/ok`); si falta día y medio, sale
@@ -147,7 +153,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.

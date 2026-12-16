@@ -25,8 +25,19 @@ def test_gas_cost_matches_the_bill():
     # Factura TUR.1 desde el 1/10/2026: 0,0525259 €/kWh + impuesto 0,00234 €/kWh, IVA 21 %, caldera al 90 %
     assert calefaccion.gas_price(date(2026, 11, 2)) == (0.0525259, date(2026, 10, 1))
     assert calefaccion.gas_price(date(2026, 9, 15))[0] == 0.04329798
-    assert calefaccion.gas_price(date(2026, 6, 30)) is None
+    assert calefaccion.gas_price(date(2026, 6, 30))[0] == 0.03822924
+    assert calefaccion.gas_price(date(2025, 12, 31)) == (0.04503815, date(2025, 10, 1))
+    assert calefaccion.gas_price(date(2025, 9, 30)) is None
     assert calefaccion.gas_heat_cost(date(2026, 11, 2)) == pytest.approx((0.0525259 + 0.00234) * 1.21 / 0.90)
+
+
+def test_gas_tax_by_period():
+    # 0,65 €/GJ; rebajado a 0,30 desde el 22/03/2026 (RDL 7/2026) y de vuelta por escalones hasta octubre
+    assert calefaccion.gas_tax(date(2026, 3, 3)) == 0.00234      # factura emitida el 03/03
+    assert calefaccion.gas_tax(date(2026, 5, 5)) == 0.00108      # emitida el 05/05
+    assert calefaccion.gas_tax(date(2026, 9, 2)) == 0.002016     # emitida el 02/09: 0,56 €/GJ
+    assert calefaccion.gas_tax(date(2026, 11, 2)) == 0.00234
+    assert calefaccion.gas_heat_cost(date(2026, 5, 5)) == pytest.approx((0.03822924 + 0.00108) * 1.21 / 0.90)
 
 
 def test_cop_follows_the_manufacturer_curve_with_real_use_factor():
@@ -78,7 +89,7 @@ def test_config_overrides(cfg):
 def test_stale_gas_price_warning():
     assert calefaccion.stale_gas_price(date(2026, 11, 2)) is None
     assert "trimestre nuevo" in calefaccion.stale_gas_price(date(2027, 1, 10))
-    assert "No hay precio" in calefaccion.stale_gas_price(date(2026, 1, 1))
+    assert "No hay precio" in calefaccion.stale_gas_price(date(2025, 9, 1))
 
 
 # ---------- Temperatura exterior: Internet + sensores de casa ----------

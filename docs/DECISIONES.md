@@ -58,3 +58,12 @@ privada de Datadis (`docs/DATADIS.md`): kWh por día y periodo, € de la energ�
 maxímetro de P1 y P2 frente a la potencia contratada. Llega con uno o dos días de retraso, así que no sustituye al
 Shelly ni al V2C para lo de ahora: es la referencia de lo que se factura. Habla directo con Datadis (no hay
 integración de HA que dé el maxímetro), una vez al día y guardando lo bajado, porque Datadis limita las consultas.
+
+## Gas: horas de caldera directas de Netatmo, no por Home Assistant
+
+El contador de gas está bajo llave y la distribuidora lo lee cada dos meses, así que el gasto de gas de Consumo
+(`docs/GAS.md`) se estima con las horas de caldera encendida del termostato Netatmo. Se piden directamente a la API
+de Netatmo (`getmeasure`, `sum_boiler_on`) y no al `hvac_action` del termostato en Home Assistant: HA solo consulta
+Netatmo cada pocos minutos, de modo que las horas serían aproximadas, y su historial dura unos 10 días, mientras que
+Netatmo da las horas exactas (las de su app) y el histórico entero, necesario para cruzarlo con las facturas.
+Es otra excepción a «HA es el pegamento», solo de lectura.

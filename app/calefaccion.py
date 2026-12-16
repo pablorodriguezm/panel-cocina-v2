@@ -60,16 +60,30 @@ def gas_file() -> dict:
         return yaml.safe_load(f) or {}
 
 
+def _vigente(periods: list, day: date) -> tuple[float, date] | None:
+    """El valor de la lista [{desde, eur_kwh}] vigente ese día y desde cuándo, o None si aún no había."""
+    valid = [p for p in sorted(periods or [], key=lambda p: str(p["desde"]))
+             if date.fromisoformat(str(p["desde"])) <= day]
+    if not valid:
+        return None
+    return float(valid[-1]["eur_kwh"]), date.fromisoformat(str(valid[-1]["desde"]))
+
+
 def gas_price(day: date) -> tuple[float, date] | None:
     """Término variable vigente ese día (sin impuestos) y desde cuándo, o None si no hay precio."""
     c = cfg()
     if c.get("precio_gas_eur_kwh"):
         return float(c["precio_gas_eur_kwh"]), day
-    periods = sorted(gas_file().get(c["tarifa_gas"]) or [], key=lambda p: str(p["desde"]))
-    valid = [p for p in periods if date.fromisoformat(str(p["desde"])) <= day]
-    if not valid:
-        return None
-    return float(valid[-1]["eur_kwh"]), date.fromisoformat(str(valid[-1]["desde"]))
+    return _vigente(gas_file().get(c["tarifa_gas"]), day)
+
+
+def gas_tax(day: date) -> float:
+    """Impuesto sobre hidrocarburos vigente ese día, en €/kWh: un número fijo o una lista por fechas."""
+    t = gas_file().get("impuesto_gas_eur_kwh", 0)
+    if isinstance(t, list):
+        v = _vigente(t, day)
+        return v[0] if v else 0.0
+    return float(t)
 
 
 def gas_heat_cost(day: date) -> float | None:
@@ -77,8 +91,7 @@ def gas_heat_cost(day: date) -> float | None:
     p = gas_price(day)
     if p is None:
         return None
-    g = gas_file()
-    with_taxes = (p[0] + float(g.get("impuesto_gas_eur_kwh", 0))) * (1 + float(cfg()["iva"]))
+    with_taxes = (p[0] + gas_tax(day)) * (1 + float(cfg()["iva"]))
     return with_taxes / float(cfg()["rendimiento_caldera"])
 
 

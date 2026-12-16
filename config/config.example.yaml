@@ -133,6 +133,13 @@ datadis:
   # termino_potencia_eur_kw_dia: {p1: 0.0, p2: 0.0}   # €/kW y día (peajes, cargos y margen de comercialización)
   # otros_eur_dia: 0.0                               # alquiler del contador y bono social, € al día
 
+# Gasto de gas en Consumo (docs/GAS.md). Solo con NETATMO_CLIENT_ID, NETATMO_CLIENT_SECRET y NETATMO_REFRESH_TOKEN
+# en Portainer. Opcional: sin esta sección, 8 kWh por hora de caldera y 1 kWh al día de agua caliente.
+gas:
+  kwh_por_hora: 8.0
+  agua_caliente_kwh_dia: 1.0
+  # lectura: 2026-12-03            # última lectura de la factura: añade «desde la lectura»
+
 # Calendarios que solo enseña el panel, junto al de «RIM Y PABLO» (docs/CALENDARIOS.md). Opcional: sin esta sección
 # salen los festivos, la F1 y los partidos del Real Madrid y del Barça (todas las competiciones).
 calendarios_extra:
