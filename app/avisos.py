@@ -13,18 +13,19 @@ NOMBRES = {"weather": "el tiempo", "prices": "el precio de la luz", "calendar": 
 LISTA_SIN_LLEGAR_S = 24 * 3600
 IPTV_CADUCA_DIAS = 10
 DATADIS_DIAS = 2   # sin datos del contador más de esto, sale en Avisos
+GAS_HORAS = 6      # sin horas de caldera de Netatmo más de esto, sale en Avisos
 
 
 def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], lists: list[dict], shelly: dict,
           backups: dict | None = None, iptv: dict | None = None, kitchen: dict | None = None,
           podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None,
-          meter: dict | None = None, bosch=None, guests: dict | None = None) -> list[dict]:
+          meter: dict | None = None, bosch=None, guests: dict | None = None, gas: dict | None = None) -> list[dict]:
     """`sources`: bloques de caché por clave; `extra`: fuentes de los calendarios extra; `lists`: las de
     Recordatorios; `shelly`: el estado del envío de la tarifa; `iptv`: el de «Mi lista» de la pestaña TV."""
     out = []
-    gas = calefaccion.stale_gas_price(now.date())
-    if gas:
-        out.append({"id": "gas", "texto": f"{gas}. La tarjeta «¿gas o aire?» usa el último precio."})
+    price = calefaccion.stale_gas_price(now.date())
+    if price:
+        out.append({"id": "gas", "texto": f"{price}. La tarjeta «¿gas o aire?» usa el último precio."})
     for name, f in extra.items():
         if not f.get("ok"):
             out.append({"id": f"calendario:{name}", "texto": f"Calendario «{name}»: {f.get('error') or 'sin datos'}"})
@@ -57,6 +58,10 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
         last = meter.get("actualizado")
         if not last or now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo) > timedelta(days=DATADIS_DIAS):
             out.append({"id": "datadis", "texto": f"No llegan los datos del contador (Datadis): {meter['error'].splitlines()[0]}"})
+    if gas and gas.get("configurado") and gas.get("error"):
+        last = gas.get("actualizado")
+        if not last or now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo) > timedelta(hours=GAS_HORAS):
+            out.append({"id": "gas:netatmo", "texto": f"No llegan las horas de caldera de Netatmo: {gas['error'].splitlines()[0]}"})
     if kitchen:
         if kitchen.get("error_sensor"):
             out.append({"id": "cocina:sensor", "texto": f"Sin el sensor de la cocina, no hay aviso de fogón olvidado: "

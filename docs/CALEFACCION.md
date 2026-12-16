@@ -129,6 +129,8 @@ periodos claros de «solo aire» y «solo caldera». El paso 1 aún no está aut
 
 ### Facturas de gas y horas de caldera
 
+Lo que se va gastando de gas, estimado con estas cuentas, está en Consumo: [GAS.md](GAS.md).
+
 Para el paso 1. La TUR.1 de Curenergía (lectura real salvo la de verano) y las horas de caldera encendida del
 termostato Netatmo (API de Netatmo, `getmeasure` con `sum_boiler_on` por día; coinciden con las de su app). El agua
 caliente gasta muy poco: 0,4–1,5 kWh al día sin calefacción.
