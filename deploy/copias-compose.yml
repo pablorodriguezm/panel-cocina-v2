@@ -52,9 +52,9 @@ services:
       BACKUP_FILENAME: "zimaos-%Y-%m-%dT%H-%M.tar.gz"
       BACKUP_PRUNING_PREFIX: "zimaos-"
       BACKUP_RETENTION_DAYS: "${RETENCION_DIAS:-14}"
-      # Fuera de la copia: las carpetas de datos de PostgreSQL (van en los volcados), las fotos y miniaturas de
-      # Immich, y cachés que se regeneran solas
-      BACKUP_EXCLUDE_REGEXP: "(/(pg_?data|postgres(ql)?|[^/]*_pg_?data|[^/]*_postgres[^/]*|copias_volcados)/|/AppData/immich/([^/]+/)?(library|upload|thumbs|encoded-video|profile)/|/(cache|Cache|\\.cache|logs)/)"
+      # Fuera de la copia: las carpetas de datos de PostgreSQL (van en los volcados), el propio destino (el volumen
+      # del Synology), las fotos y miniaturas de Immich, y cachés que se regeneran solas
+      BACKUP_EXCLUDE_REGEXP: "(/(pg_?data|postgres(ql)?|[^/]*_pg_?data|[^/]*_postgres[^/]*|copias_volcados|copias_synology)/|/AppData/immich/([^/]+/)?(library|upload|thumbs|encoded-video|profile)/|/(cache|Cache|\\.cache|logs)/)"
       EXEC_FORWARD_OUTPUT: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -62,6 +62,10 @@ services:
       - ${DOCKER_VOLUMES:-/var/lib/docker/volumes}:/backup/volumenes:ro
       - volcados:/backup/bases-de-datos:ro
       - synology:/archive
+    # El volumen del Synology también sale en los volúmenes de Docker: se tapa con una carpeta vacía para no copiar
+    # la copia dentro de sí misma (la exclusión de arriba solo quita ficheros, y la papelera #recycle no se deja leer)
+    tmpfs:
+      - /backup/volumenes/copias_synology
     labels:
       # Al acabar de copiar, avisa al panel de cocina: si deja de avisar día y medio, el panel lo enseña en «Avisos»
       - >-
