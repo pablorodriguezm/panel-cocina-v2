@@ -32,11 +32,12 @@ def test_gas_cost_matches_the_bill():
 
 
 def test_gas_tax_by_period():
-    # Rebajado a 0,30 €/GJ en la factura del 05/02–06/04/2026; 0,65 €/GJ antes y ahora
-    assert calefaccion.gas_tax(date(2026, 1, 15)) == 0.00234
-    assert calefaccion.gas_tax(date(2026, 3, 1)) == 0.00108
+    # 0,65 €/GJ; rebajado a 0,30 desde el 22/03/2026 (RDL 7/2026) y de vuelta por escalones hasta octubre
+    assert calefaccion.gas_tax(date(2026, 3, 3)) == 0.00234      # factura emitida el 03/03
+    assert calefaccion.gas_tax(date(2026, 5, 5)) == 0.00108      # emitida el 05/05
+    assert calefaccion.gas_tax(date(2026, 9, 2)) == 0.002016     # emitida el 02/09: 0,56 €/GJ
     assert calefaccion.gas_tax(date(2026, 11, 2)) == 0.00234
-    assert calefaccion.gas_heat_cost(date(2026, 3, 1)) == pytest.approx((0.04259578 + 0.00108) * 1.21 / 0.90)
+    assert calefaccion.gas_heat_cost(date(2026, 5, 5)) == pytest.approx((0.03822924 + 0.00108) * 1.21 / 0.90)
 
 
 def test_cop_follows_the_manufacturer_curve_with_real_use_factor():

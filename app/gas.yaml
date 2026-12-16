@@ -5,14 +5,19 @@
 # TUR.1: consumo hasta 5.000 kWh/año. TUR.2: de 5.000 a 15.000 kWh/año.
 # Comprobado con las seis facturas de Curenergía del 07/10/2025 al 03/12/2026.
 
-# Impuesto sobre hidrocarburos en €/kWh (el IVA, en app/calefaccion.py). Normalmente 0,65 €/GJ (0,00234 €/kWh);
-# en 2026 estuvo rebajado a 0,30 €/GJ (0,00108). Las fechas de la rebaja salen de las facturas, no del BOE:
-# la del 05/02–06/04 la aplica entera; la estimada del 03/06–11/08 da de media 0,00202, que cuadra con volver
-# a 0,00234 hacia el 21 de junio (aproximado). Solo cuenta el vigente hoy.
+# Impuesto sobre hidrocarburos en €/kWh (el IVA, en app/calefaccion.py): 0,65 €/GJ = 0,00234 €/kWh (Ley 15/2012).
+# Rebajado en 2026 por la crisis de Oriente Medio: RDL 7/2026 a 0,30 €/GJ desde el 22/03; RDL 18/2026, vuelta
+# escalonada (julio 0,39, agosto 0,48, septiembre 0,56 €/GJ); desde octubre, 0,65. El RDL 25/2026 lo bajaría a
+# 0,30 en noviembre y diciembre solo si el IPC del gas subía más de un 15 %: no pasó (factura del 14/12, 0,00234).
+# La factura aplica el tipo del día en que se emite, a todo su consumo: lo confirman las seis de Curenergía
+# (emitida el 03/03: 0,00234; 05/05 y 12/06: 0,00108; 02/09: 0,00202; 14/10 y 14/12: 0,00234).
 impuesto_gas_eur_kwh:
-  - {desde: 2025-01-01, eur_kwh: 0.00234}
-  - {desde: 2026-02-05, eur_kwh: 0.00108}
-  - {desde: 2026-06-21, eur_kwh: 0.00234}
+  - {desde: 2025-01-01, eur_kwh: 0.00234}    # 0,65 €/GJ
+  - {desde: 2026-03-22, eur_kwh: 0.00108}    # 0,30 €/GJ
+  - {desde: 2026-07-01, eur_kwh: 0.001404}   # 0,39 €/GJ
+  - {desde: 2026-08-01, eur_kwh: 0.001728}   # 0,48 €/GJ
+  - {desde: 2026-09-01, eur_kwh: 0.002016}   # 0,56 €/GJ
+  - {desde: 2026-10-01, eur_kwh: 0.00234}    # 0,65 €/GJ
 
 TUR.1:
   - {desde: 2025-10-01, eur_kwh: 0.04503815}

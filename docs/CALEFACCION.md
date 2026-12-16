@@ -19,8 +19,9 @@ del gas y la potencia contratada de la luz se pagan igual se use o no.
 - **Temperatura:** la de ahora combina Internet con los sensores de casa (ver abajo); las horas siguientes, la
   previsión horaria de Open-Meteo con esa corrección diluyéndose.
 - **Precio del gas:** `app/gas.yaml`, el término variable de la TUR por trimestre (BOE), más el impuesto sobre
-  hidrocarburos y el IVA. El impuesto también va por fechas: normalmente 0,65 €/GJ (0,00234 €/kWh), pero en la
-  primavera de 2026 estuvo rebajado a 0,30 €/GJ (0,00108). Comprobado con las facturas de Curenergía desde octubre
+  hidrocarburos y el IVA. El impuesto también va por fechas: normalmente 0,65 €/GJ (0,00234 €/kWh); en 2026 lo
+  rebajaron a 0,30 €/GJ desde el 22 de marzo (RDL 7/2026) y volvió por escalones hasta octubre (RDL 18/2026). La
+  factura aplica el tipo del día en que se emite a todo su consumo. Comprobado con las facturas de Curenergía desde octubre
   de 2025.
 - **Precio de empate:** el PVPC por encima del cual empieza a compensar el gas con la temperatura de ahora.
 
