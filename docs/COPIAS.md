@@ -82,3 +82,6 @@ aparte): una copia que nunca se ha restaurado no es de fiar.
 - La copia está en casa: protege de que falle ZimaOS, no de un robo o un incendio. Para eso haría falta una segunda
   copia fuera (Hyper Backup del Synology a la nube, por ejemplo).
 - La hora es 02:30 UTC (03:30 en invierno, 04:30 en verano).
+- El paquete se arma primero en el disco de ZimaOS (dentro del contenedor `copias`) y luego se pasa al Synology: tiene
+  que caber en el espacio libre. Sin las fotos de Immich (`AppData/big-bear-immich/upload`) son unos pocos GB; si se
+  instala algo grande en `/DATA/AppData`, añádelo a `BACKUP_EXCLUDE_REGEXP` o la copia puede llenar el disco.
