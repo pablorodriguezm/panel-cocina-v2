@@ -134,8 +134,8 @@ def test_view_never_carries_home_assistant_tokens():
 def test_registry_uses_the_area_of_the_device():
     reg = hogar.parse_registry({"areas": [{"area_id": "a1", "name": "Cocina"}], "dispositivos": [{"id": "d1", "area_id": "a1"}],
                                 "entidades": {"entities": [{"ei": "light.a", "di": "d1"}, {"ei": "light.b", "ec": 0, "hb": True}]}})
-    assert reg["entidades"]["light.a"] == {"area": "a1", "oculta": False, "ajuste": False}
-    assert reg["entidades"]["light.b"] == {"area": None, "oculta": True, "ajuste": True}
+    assert reg["entidades"]["light.a"] == {"area": "a1", "oculta": False, "ajuste": False, "dispositivo": "d1"}
+    assert reg["entidades"]["light.b"] == {"area": None, "oculta": True, "ajuste": True, "dispositivo": None}
 
 
 def test_door(tmp_path):
@@ -210,7 +210,7 @@ def test_live_socket_with_a_pretend_home_assistant():
         await ws.send('{"type": "auth_required"}')
         assert json.loads(await ws.recv())["access_token"] == "t0ken"
         await ws.send('{"type": "auth_ok"}')
-        answers = {"get_states": [st("light.a", state="off")], "config/area_registry/list": [{"area_id": "c", "name": "Cocina"}],
+        answers = {"recorder/statistics_during_period": {"sensor.x": [1]}, "get_states": [st("light.a", state="off")], "config/area_registry/list": [{"area_id": "c", "name": "Cocina"}],
                    "config/device_registry/list": [], "config/entity_registry/list_for_display": {"entities": [{"ei": "light.a", "ai": "c"}]}}
         async for text in ws:
             m = json.loads(text)
@@ -236,6 +236,8 @@ def test_live_socket_with_a_pretend_home_assistant():
             await asyncio.wait_for(read(), 10)
             assert h.connected and h.catalog()["light.a"]["estancia"] == "Cocina"
             assert seen[-1]["entidades"]["light.a"]["encendida"] is True
+            # Las estadísticas van por el mismo websocket
+            assert await h.statistics(["sensor.x"], *hogar.day_range(), "hour") == {"sensor.x": [1]}
             await stream.aclose()
             assert not h.listeners
             task.cancel()
@@ -254,7 +256,7 @@ def test_routes_need_a_password(monkeypatch):
     assert c.get(base).status_code == 503  # sin claves, cerrado
     app.state.hogar.door = hogar.Door(lambda: {"pablo": "clave-larga"})
     demo.hogar_load(app.state.hogar)
-    for path in ("", "/cambios", "/todo", "/historial/light.cocina", "/camara/camera.exterior", "/caratula/media_player.sonos"):
+    for path in ("", "/energia", "/calefaccion", "/detecciones", "/cambios", "/todo", "/historial/light.cocina", "/entidad/light.cocina", "/camara/camera.exterior", "/caratula/media_player.sonos"):
         assert c.get(base + path).status_code == 401
     for path in ("/orden", "/apagar-luces", "/favorito", "/ocultar"):
         assert c.post(base + path, json={}).status_code == 401
@@ -268,3 +270,152 @@ def test_routes_need_a_password(monkeypatch):
     assert c.post(base + "/orden", json={"entidad": "lock.puerta", "accion": "abrir"}).status_code == 403
     c.post(base + "/salir", json={})
     assert c.get(base).status_code == 401
+
+
+# ---------- Energía, calefacción y detecciones (app/hogar_datos.py) ----------
+
+from datetime import date, datetime, timedelta, timezone  # noqa: E402
+
+from app import hogar_datos  # noqa: E402
+
+ENERGY = CFG + """
+consumo:
+  energia_total: [sensor.shelly_energia, sensor.v2c_trydan_charge_energy]
+  aparatos: [{entidad: sensor.nas_w, nombre: NAS}, {entidad: sensor.v2c_trydan_charge_power, nombre: Cargador}]
+"""
+
+
+def _stats(start, rows, step_s=3600):
+    return [{"start": (start.timestamp() + i * step_s) * 1000, "end": (start.timestamp() + (i + 1) * step_s) * 1000, **r} for i, r in enumerate(rows)]
+
+
+def test_energy_day_splits_house_and_car_and_costs_each_hour(cfg):
+    cfg.write_text(ENERGY, encoding="utf-8")
+    config.load.cache_clear()
+    zone, day = config.zone(), date(2026, 12, 14)  # lunes: valle hasta las 8, llano hasta las 10
+    now = datetime(2026, 12, 21, 12, tzinfo=zone)
+    asked = []
+
+    async def statistics(ids, start, end, step):
+        asked.append(step)
+        if step == "5minute":
+            return {}
+        return {"sensor.shelly_energia": _stats(start, [{"change": 1.0}] * 9 + [{"change": -5}, {"change": None}]),
+                "sensor.v2c_trydan_charge_energy": _stats(start, [{"change": 7.0}]), "sensor.nas_w": _stats(start, [{"mean": 100}] * 10)}
+
+    async def prices(a, b):
+        return {datetime(2026, 12, 14, h): 0.1 for h in range(24)}
+    run = lambda what: asyncio.run(hogar_datos.energy_view(what, "dia", day, now, statistics, prices))  # noqa: E731
+    casa, red, coche = run("casa"), run("red"), run("coche")
+    assert asked[:2] == ["5minute", "hour"]
+    assert casa["total"] == 9 and casa["paso_min"] == 60
+    assert [(i["nombre"], i["kwh"], i["pct"]) for i in casa["desglose"]] == [("NAS", 1.0, 11), ("Resto", 8.0, 89)]
+    assert red["total"] == 16 and [i["kwh"] for i in red["desglose"]] == [9, 7]
+    assert [(t["nombre"], t["kwh"]) for t in red["tramos"]] == [("Valle", 15), ("Llano", 1), ("Punta", 0)]
+    assert coche["eur"] == round(0.7 * hogar_datos.calefaccion.electricity_with_taxes(1.0), 2)
+    assert red["hay_siguiente"] is True
+
+    async def none(a, b):
+        return {}
+    assert asyncio.run(hogar_datos.energy_view("red", "dia", day, now, statistics, none))["eur"] is None  # sin precio no se inventa
+
+
+def test_energy_day_with_the_clock_change_has_25_hours(cfg):
+    cfg.write_text(ENERGY, encoding="utf-8")
+    config.load.cache_clear()
+    seen = {}
+
+    async def statistics(ids, start, end, step):
+        seen["h"] = (end.astimezone(timezone.utc) - start.astimezone(timezone.utc)).total_seconds() / 3600
+        return {}
+
+    async def prices(a, b):
+        return {}
+    out = asyncio.run(hogar_datos.energy_view("casa", "dia", date(2026, 10, 25), datetime(2026, 12, 1, tzinfo=config.zone()), statistics, prices))
+    assert seen["h"] == 25 and out["total"] is None
+
+
+def test_spans():
+    assert hogar_datos.span("semana", date(2026, 12, 23)) == (date(2026, 12, 21), date(2026, 12, 28))
+    assert hogar_datos.span("mes", date(2026, 12, 23)) == (date(2026, 12, 1), date(2027, 1, 1))
+    assert hogar_datos.span("ano", date(2026, 12, 23)) == (date(2026, 1, 1), date(2027, 1, 1))
+
+
+def test_gas_only_counts_days_with_data():
+    now = datetime(2026, 12, 16, 12, tzinfo=config.zone())
+    out = hogar_datos.gas_view({"2026-12-14": 3600.0, "2026-12-15": 7200.0}, "dia", date(2026, 12, 16), now)
+    assert out["periodo"] == "semana" and out["horas"] == 3 and len(out["puntos"]) == 2
+    assert hogar_datos.gas_view(None, "mes", date(2026, 12, 16), now)["configurado"] is False
+
+
+def test_heating_sessions_join_rooms_and_tell_who_asked_first():
+    t0 = datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc)
+
+    def row(m, temp, sp, power):
+        return {"state": "auto", "last_updated": (t0 + timedelta(minutes=m)).isoformat(),
+                "attributes": {"current_temperature": temp, "temperature": sp, "hvac_action": "heating" if power else "idle", "heating_power_request": power}}
+    rooms = {"climate.a": [row(0, 19, 19, 0), row(3, 19, 21, 20), row(53, 19.8, 21, 60), row(55, 20, 21, 0)],
+             "climate.b": [row(0, 20, 20, 0), row(30, 20, 20, 90), row(40, 20.5, 20, 0)]}
+    done, targets = hogar_datos.sessions(rooms, t0, t0 + timedelta(hours=3))
+    assert len(done) == 1
+    s = done[0]
+    assert (s["minutos"], s["primera"], s["en_curso"]) == (52, "climate.a", False)
+    assert [(p["sala"][-1], p["nivel"], p["minutos"]) for p in s["pasos"]] == [("a", "Baja", 50), ("b", "Alta", 10), ("a", "Media", 2)]
+    assert s["respuesta"] == {"climate.a": 1.0, "climate.b": 0.5}
+    assert [x["grados"] for x in targets["climate.a"]] == [21] and targets["climate.b"] == []
+
+
+def test_detections_skip_dropouts():
+    t0 = datetime(2026, 12, 21, tzinfo=timezone.utc)
+    row = lambda m, s: {"state": s, "last_changed": (t0 + timedelta(minutes=m)).isoformat()}  # noqa: E731
+    out = hogar_datos.detections({"binary_sensor.a": [row(0, "off"), row(5, "unavailable"), row(6, "off"), row(9, "on")]}, t0)
+    assert [(e["estado"], e["cuando"][11:16]) for e in out] == [("on", "00:09")]
+
+
+def test_battery_comes_from_the_same_device_and_car_doors_are_not_house_doors():
+    states, reg = make(("Entrada", st("lock.aqara", state="locked")), ("Entrada", st("sensor.aqara_bat", state="64", device_class="battery")),
+                       ("Garaje", st("binary_sensor.tesla_door", device_class="door")), ("Entrada", st("binary_sensor.puerta", device_class="door")))
+    reg["entidades"]["lock.aqara"]["dispositivo"] = reg["entidades"]["sensor.aqara_bat"]["dispositivo"] = "d1"
+    h = hogar.Hogar()
+    h.set_registry(reg)
+    h.load(list(states.values()))
+    assert h.entity("lock.aqara")["bateria"] == 64
+    assert h.entity("binary_sensor.tesla_door")["ajena"] and "ajena" not in h.entity("binary_sensor.puerta")
+    assert set(h.watched()) == {"lock.aqara", "binary_sensor.puerta"}
+
+
+def test_nothing_is_left_behind_and_every_entity_has_its_card():
+    states, reg = make((None, st("automation.x")), ("Cocina", st("switch.echo_dot_cocina_do_not_disturb_switch")), (None, st("update.x", installed_version="1", latest_version="2")),
+                       ("Garaje", st("number.evse_corriente", state="6", min=6, max=32)), (None, st("person.pablo", state="home", latitude=40.4, longitude=-3.7)),
+                       ("Entrada", st("camera.x", access_token="SECRETO", entity_picture="/x?token=SECRETO")), (None, st("ai_task.x")), ("Cocina", st("light.a")))
+    h = hogar.Hogar()
+    h.set_registry(reg)
+    h.load(list(states.values()))
+    assert {e["id"] for e in h.everything()} == set(states)
+    details = json.dumps([h.detail(e) for e in states])
+    assert "SECRETO" not in details and "40.4" not in details
+
+
+def test_settings_automations_and_buttons_from_all():
+    states, reg = make((None, st("automation.x")), (None, st("button.router", state="unknown")), ("Cocina", st("number.n", state="5", min=0, max=10, step=0.5)),
+                       ("Cocina", st("select.s", state="a", options=["a", "b"])), ("Cocina", st("switch.echo_do_not_disturb")),
+                       ("Garaje", st("number.evse_corriente", state="6", min=6, max=32)), ("Cocina", st("switch.horno_energia")),
+                       ("Cocina", st("select.lavavajillas_programa", options=["eco"])), (None, st("button.tesla_model_y_honk", state="unknown")),
+                       (None, st("switch.nas")), (None, st("update.x")), (None, st("climate.h_diego_room_temperature", hvac_modes=["off"])))
+    h = hogar.Hogar()
+    h.set_registry(reg)
+    h.load(list(states.values()))
+    do = lambda e, a, **k: hogar.command({"entidad": e, "accion": a, **k}, states, {e: h.meta(e)})  # noqa: E731
+    assert do("automation.x", "apagar")[:2] == ("automation", "turn_off") and do("automation.x", "lanzar")[1] == "trigger"
+    assert do("button.router", "pulsar")[:2] == ("button", "press")
+    assert do("number.n", "valor", valor=3.3)[2]["value"] == 3.5 and do("number.n", "valor", valor=99)[2]["value"] == 10
+    assert do("select.s", "opcion", valor="b")[2]["option"] == "b"
+    assert do("switch.echo_do_not_disturb", "apagar")[1] == "turn_off"
+    with pytest.raises(ValueError):
+        do("select.s", "opcion", valor="z")
+    with pytest.raises(ValueError):
+        do("update.x", "instalar")
+    for e, a in [("number.evse_corriente", "valor"), ("switch.horno_energia", "apagar"), ("select.lavavajillas_programa", "opcion"),
+                 ("button.tesla_model_y_honk", "pulsar"), ("switch.nas", "apagar"), ("climate.h_diego_room_temperature", "modo")]:
+        with pytest.raises(PermissionError):
+            do(e, a, valor=1)

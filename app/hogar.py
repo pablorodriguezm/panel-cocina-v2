@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config, house
+from . import config, consumption, house
 
 log = logging.getLogger("hogar")
 
@@ -53,6 +53,14 @@ CONTROLS = {"light", "switch", "cover", "climate", "media_player", "scene", "loc
 SENSOR_CLASSES = {"temperature", "humidity", "carbon_dioxide", "pm25", "illuminance"}
 BINARY_CLASSES = {"door", "window", "opening", "garage_door", "motion", "occupancy", "presence", "moisture", "smoke", "gas"}
 NO_ROOM = "sin-estancia"
+# Puertas de los coches y de los electrodomésticos: no son puertas de casa (no salen en «Seguridad»)
+NOT_A_DOOR = re.compile(r"tesla|volvo|horno|lavadora|lavavajillas|nevera|frigor", re.I)
+# Lo que lleva otra parte del panel: el cargador (app/cargador.py lo pausa y lo reanuda) y los Bosch, que solo se leen
+MANAGED = re.compile(r"[._]evse_|v2c_|^(switch|number|select|button|time)\.(horno|lavadora|lavavajillas)_")
+SETTINGS = {"number", "input_number", "select", "input_select"}
+SWITCHABLE = {"light", "switch", "automation", "input_boolean"}
+PRESSABLE = {"button": "press", "input_button": "press", "script": "turn_on"}
+PRIVATE_ATTRS = re.compile(r"token|password|secret|api_key|entity_picture|latitude|longitude|gps|^friendly_name$|^icon$|url", re.I)
 OFFLINE = ("unavailable", "unknown", None)
 
 # Lo que sabe hacer cada entidad (supported_features de Home Assistant)
@@ -105,6 +113,13 @@ def clean_name(st: dict, area: str | None = None) -> str:
     return name
 
 
+def protected(eid: str, area: str | None, device_class: str | None = None) -> bool:
+    """De solo ver, esté en las estancias o en «Todo»: cerraduras, alarma, garaje, coches, NAS, Pi-hole, cargador y Bosch."""
+    domain = _domain(eid)
+    return (domain in VIEW_ONLY_DOMAINS or eid in cfg()["solo_ver"] or eid in NOT_USED or bool(VIEW_ONLY.search(eid) or MANAGED.search(eid))
+            or (domain == "cover" and device_class in VIEW_ONLY_COVERS) or house.room_key(area) == "garaje")
+
+
 def _tv_key(name: str) -> str:
     """Una misma tele sale varias veces en HA (la app de Samsung, el Hub, DLNA…): «[TV] Samsung 6» = «Samsung 6»."""
     words = set(re.sub(r"[^a-z0-9]+", " ", name.lower()).split()) - {"hub", "tv"}
@@ -137,9 +152,7 @@ def catalog(states: dict[str, dict], registry: dict | None = None, hidden=(), ke
             continue
         forced = c["estancias"].get(eid)
         area = str(forced) if forced else areas.get(entry.get("area"))
-        view_only = (domain in VIEW_ONLY_DOMAINS or eid in c["solo_ver"] or bool(VIEW_ONLY.search(eid))
-                     or (domain == "cover" and cls in VIEW_ONLY_COVERS) or house.room_key(area) == "garaje")
-        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area, "solo_ver": view_only}
+        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area, "solo_ver": protected(eid, area, cls)}
     # El interruptor de una luz que ya sale como luz («Mostrar como luz» en HA), y las teles repetidas
     lights = {(v["estancia"], v["nombre"].lower()) for e, v in out.items() if _domain(e) == "light"}
     tvs: dict[tuple, list[str]] = {}
@@ -161,7 +174,7 @@ def view(st: dict, meta: dict) -> dict:
     eid, a, f = st["entity_id"], _attrs(st), _features(st)
     domain, state = _domain(eid), st.get("state")
     out = {"id": eid, "tipo": domain, "nombre": meta["nombre"], "estancia": meta["estancia"], "solo_ver": meta["solo_ver"],
-           "estado": state, "disponible": state != "unavailable" and not (state == "unknown" and domain != "scene"),
+           "estado": state, "disponible": state != "unavailable" and not (state == "unknown" and domain != "scene" and domain not in PRESSABLE),
            "desde": st.get("last_changed")}
     if domain == "light":
         modes = set(a.get("supported_color_modes") or [])
@@ -199,6 +212,13 @@ def view(st: dict, meta: dict) -> dict:
                    puede={"play": bool(f & MP_PLAY), "volumen": bool(f & MP_VOLUME), "anterior": bool(f & MP_PREVIOUS),
                           "siguiente": bool(f & MP_NEXT), "encender": bool(f & MP_ON), "apagar": bool(f & MP_OFF)},
                    caratula=hashlib.sha1(pic.encode()).hexdigest()[:12] if isinstance(pic, str) and pic else None)
+    elif domain in ("automation", "input_boolean"):
+        out.update(encendida=state == "on", ultima=a.get("last_triggered"))
+    elif domain in ("number", "input_number"):
+        out.update(valor=_num(state), min=_num(a.get("min")), max=_num(a.get("max")), paso=_num(a.get("step")) or 1,
+                   unidad=a.get("unit_of_measurement"))
+    elif domain in ("select", "input_select"):
+        out.update(opciones=[str(o) for o in a.get("options") or []])
     elif domain in ("sensor", "binary_sensor"):
         out.update(clase=a.get("device_class"), unidad=a.get("unit_of_measurement"), valor=_num(state))
     return out
@@ -242,7 +262,17 @@ def command(body: dict, states: dict[str, dict], cat: dict[str, dict]) -> tuple[
 
     if domain == "scene" and action == "activar":
         return "scene", "turn_on", data
-    if domain in ("light", "switch") and action in ("encender", "apagar"):
+    if domain in PRESSABLE and action == "pulsar":
+        return domain, PRESSABLE[domain], data
+    if domain == "automation" and action == "lanzar":
+        return "automation", "trigger", data
+    if domain in ("number", "input_number") and action == "valor" and _num(a.get("min")) is not None and _num(a.get("max")) is not None:
+        step = _num(a.get("step")) or 1
+        lo, hi = _num(a["min"]), _num(a["max"])
+        return domain, "set_value", {**data, "value": round(min(hi, lo + round((number("valor", lo, hi) - lo) / step) * step), 4)}
+    if domain in ("select", "input_select") and action == "opcion" and body.get("valor") in (a.get("options") or []):
+        return domain, "select_option", {**data, "option": body["valor"]}
+    if domain in SWITCHABLE and action in ("encender", "apagar"):
         if domain == "switch" and action == "apagar" and body.get("forzar") is not True:
             # La corriente del aire: cortarla en marcha no le sienta bien al compresor (igual que en app/house.py)
             for air, sw in house.power_switches().items():
@@ -432,8 +462,9 @@ def parse_registry(raw: dict) -> dict:
     devices = {d["id"]: d.get("area_id") for d in raw.get("dispositivos") or []}
     entries = (raw.get("entidades") or {}).get("entities") or []
     return {"areas": {a["area_id"]: a["name"] for a in raw.get("areas") or []},
+            "dispositivos": {d["id"]: d.get("name_by_user") or d.get("name") for d in raw.get("dispositivos") or []},
             "entidades": {e["ei"]: {"area": e.get("ai") or devices.get(e.get("di")), "oculta": bool(e.get("hb")),
-                                    "ajuste": e.get("ec") is not None} for e in entries}}
+                                    "ajuste": e.get("ec") is not None, "dispositivo": e.get("di")} for e in entries}}
 
 
 class Hogar:
@@ -447,6 +478,9 @@ class Hogar:
         self.error: str | None = None
         self.listeners: set[Listener] = set()
         self._catalog: dict[str, dict] | None = None
+        self.heating = None                               # lo de la calefacción, unos minutos en memoria (hogar_api.py)
+        self._ask = None                                  # manda algo por el websocket mientras hay conexión
+        self._answers: dict[int, asyncio.Future] = {}
 
     # --- Websocket de Home Assistant ---
 
@@ -461,7 +495,11 @@ class Hogar:
             except Exception as e:  # noqa: BLE001 — HA reiniciando, sin red…: se reintenta
                 self.error = f"{type(e).__name__}: {e}"
                 log.warning("Sin conexión con Home Assistant (%s)", self.error)
-            self.connected = False
+            self.connected, self._ask = False, None
+            for f in self._answers.values():
+                if not f.done():
+                    f.set_exception(ConnectionError("Sin conexión con Home Assistant"))
+            self._answers.clear()
             self._wake_all()
             wait = 2 if time.monotonic() - started > 60 else min(60, wait * 2)
             await asyncio.sleep(wait)
@@ -476,11 +514,15 @@ class Hogar:
                 raise RuntimeError("Home Assistant no acepta HA_TOKEN")
             next_id, waiting, raw = 0, {}, {}
 
-            async def ask(kind: str, message: dict) -> None:
+            async def ask(kind: str, message: dict, answer: asyncio.Future | None = None) -> None:
                 nonlocal next_id
                 next_id += 1
-                waiting[next_id] = kind
-                await ws.send(json.dumps({"id": next_id, **message}))
+                mine = next_id
+                waiting[mine] = kind
+                if answer is not None:
+                    self._answers[mine] = answer
+                await ws.send(json.dumps({"id": mine, **message}))
+            self._ask = ask
 
             # Primero la suscripción: así no se pierde nada de lo que cambie mientras llegan los estados
             await ask("suscripcion", {"type": "subscribe_events", "event_type": "state_changed"})
@@ -496,6 +538,14 @@ class Hogar:
                     self.changed((msg.get("event") or {}).get("data") or {})
                 elif msg.get("type") == "result":
                     kind = waiting.pop(msg.get("id"), None)
+                    answer = self._answers.pop(msg.get("id"), None)
+                    if answer is not None:
+                        if not answer.done():
+                            if msg.get("success"):
+                                answer.set_result(msg.get("result"))
+                            else:
+                                answer.set_exception(RuntimeError((msg.get("error") or {}).get("message") or "Home Assistant no contesta"))
+                        continue
                     if not msg.get("success"):
                         problem = (msg.get("error") or {}).get("message")
                         if kind in ("estados", "suscripcion"):
@@ -507,6 +557,19 @@ class Hogar:
                         raw[kind] = msg["result"]
                         if "entidades" in raw:
                             self.set_registry(parse_registry(raw))
+
+    async def request(self, message: dict):
+        """Una pregunta por el websocket (las estadísticas solo se dan por ahí)."""
+        if not self._ask:
+            raise ConnectionError("Sin conexión con Home Assistant")
+        answer = asyncio.get_running_loop().create_future()
+        await self._ask("pregunta", message, answer)
+        return await asyncio.wait_for(answer, 30)
+
+    async def statistics(self, ids: list[str], start: datetime, end: datetime, step: str) -> dict[str, list[dict]]:
+        return await self.request({"type": "recorder/statistics_during_period", "start_time": start.isoformat(),
+                                   "end_time": end.isoformat(), "statistic_ids": ids, "period": step,
+                                   "types": ["change", "mean"], "units": {"energy": "kWh", "power": "W"}})
 
     def load(self, states: list[dict]) -> None:
         self.states = {st["entity_id"]: st for st in states}
@@ -549,7 +612,33 @@ class Hogar:
 
     def entity(self, eid: str) -> dict | None:
         meta, st = self.catalog().get(eid), self.states.get(eid)
-        return view(st, meta) if meta and st else None
+        if not meta or not st:
+            return None
+        out = view(st, meta)
+        if out["tipo"] in ("binary_sensor", "lock", "cover") and NOT_A_DOOR.search(eid):
+            out["ajena"] = True
+        if out["tipo"] in ("camera", "lock"):
+            out["bateria"] = self._battery(eid)
+        return out
+
+    def _battery(self, eid: str) -> float | None:
+        """La batería del mismo dispositivo que esa cámara o cerradura."""
+        entries = self.registry.get("entidades") or {}
+        device = (entries.get(eid) or {}).get("dispositivo")
+        found = [_num(st.get("state")) for e, st in self.states.items()
+                 if device and _attrs(st).get("device_class") == "battery" and e.startswith("sensor.")
+                 and (entries.get(e) or {}).get("dispositivo") == device]
+        return next((v for v in found if v is not None), None)
+
+    def heated_rooms(self) -> list[str]:
+        """Las habitaciones con calefacción: el termostato y las válvulas de Netatmo."""
+        known = house.heating_entities()
+        return sorted((e for e in self.catalog() if _domain(e) == "climate" and (e in known or house.is_netatmo_room(self.states[e]))),
+                      key=lambda e: (e != (house._thermostat() or {}).get("entidad"), self.catalog()[e]["nombre"].lower()))
+
+    def watched(self) -> list[str]:
+        """Lo que se sigue en «Detecciones»: movimiento, puertas, ventanas, agua, humo y la cerradura de casa."""
+        return [e for e in self.catalog() if _domain(e) in ("binary_sensor", "lock") and not NOT_A_DOOR.search(e)][:60]
 
     def health(self) -> dict:
         return {"configurado": self.door.configured(), "ok": self.connected, "error": self.error, "entidades": len(self.states),
@@ -557,7 +646,7 @@ class Hogar:
 
     def full_view(self, user: str) -> dict:
         cat = self.catalog()
-        entities = {e: view(self.states[e], m) for e, m in cat.items()}
+        entities = {e: self.entity(e) for e in cat}
         rooms: dict[str, list[str]] = {}
         for e, m in cat.items():
             rooms.setdefault(m["estancia"] or NO_ROOM, []).append(e)
@@ -572,7 +661,8 @@ class Hogar:
         mine = self.store.favorites.get(user)
         favs = [e for e in mine if e in cat] if mine is not None else default_favorites(cat, self.states)
         names = {e: clean_name(self.states[e]) for e in self.store.hidden if e in self.states}
-        return {"usuario": user, "conectado": self.connected, "error": None if self.connected else self.error,
+        watts = [w for w in (consumption._watts(self.states.get(e)) for e in consumption.ids(consumption.cfg().get("potencia_total"))) if w is not None]
+        return {"usuario": user, "potencia_w": sum(watts) if watts else None, "habitaciones": self.heated_rooms(), "conectado": self.connected, "error": None if self.connected else self.error,
                 "estancias": [{"id": n, "nombre": "Sin estancia" if n == NO_ROOM else n,
                                "icono": "📦" if n == NO_ROOM else house.icon_for(n).replace("🌡️", "🏠"),
                                "entidades": sorted(rooms[n], key=lambda e: (not entities[e].get("grupo"), entities[e]["nombre"].lower()))}
@@ -581,12 +671,36 @@ class Hogar:
                 "ocultos": [{"id": e, "nombre": names.get(e, e)} for e in self.store.hidden]}
 
     def everything(self) -> list[dict]:
-        """Todas las entidades de HA con su estado, para consultarlas en «Todo»."""
-        areas, entries = self.registry.get("areas") or {}, self.registry.get("entidades") or {}
-        return sorted(({"id": e, "nombre": " ".join(str(_attrs(st).get("friendly_name") or e).split()), "estado": st.get("state"),
-                        "unidad": _attrs(st).get("unit_of_measurement"),
-                        "estancia": areas.get((entries.get(e) or {}).get("area"))} for e, st in self.states.items()),
-                      key=lambda x: x["nombre"].lower())
+        """Todas las entidades de HA, sin dejar ninguna: las listas de «Todo» y «Más en esta estancia»."""
+        entries, devices, cat, out = self.registry.get("entidades") or {}, self.registry.get("dispositivos") or {}, self.catalog(), []
+        for e, st in self.states.items():
+            a, entry, meta = _attrs(st), entries.get(e) or {}, self.meta(e)
+            item = {"id": e, "nombre": " ".join(str(a.get("friendly_name") or e).split()), "estado": st.get("state"),
+                    "unidad": a.get("unit_of_measurement"), "clase": a.get("device_class"), "estancia": meta["estancia"],
+                    "aparato": devices.get(entry.get("dispositivo")), "solo_ver": meta["solo_ver"], "en_casa": e in cat}
+            if _domain(e) == "update":
+                item["version"] = [a.get("installed_version"), a.get("latest_version")]
+            out.append(item)
+        return sorted(out, key=lambda x: x["nombre"].lower())
+
+    def meta(self, eid: str) -> dict:
+        """Nombre, estancia y si se puede tocar de cualquier entidad, salga o no en las estancias."""
+        known = self.catalog().get(eid)
+        if known:
+            return known
+        c, st = cfg(), self.states[eid]
+        areas, entry = self.registry.get("areas") or {}, (self.registry.get("entidades") or {}).get(eid) or {}
+        area = c["estancias"].get(eid) or areas.get(entry.get("area"))
+        return {"nombre": str(c["nombres"].get(eid) or clean_name(st)), "estancia": area,
+                "solo_ver": protected(eid, area, _attrs(st).get("device_class"))}
+
+    def detail(self, eid: str) -> dict:
+        """La ficha de cualquier entidad, con sus atributos (menos direcciones, claves y coordenadas)."""
+        st = self.states[eid]
+        out = self.entity(eid) or view(st, self.meta(eid))
+        out["atributos"] = {str(k): v if isinstance(v, (int, float, bool)) else str(v)[:300] for k, v in _attrs(st).items()
+                            if v is not None and not PRIVATE_ATTRS.search(str(k))}
+        return out
 
     def set_favorite(self, user: str, eid: str, on: bool) -> None:
         cat = self.catalog()

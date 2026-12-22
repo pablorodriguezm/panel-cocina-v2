@@ -3,7 +3,7 @@
 Todo Home Assistant por estancias, para no tener que abrir su interfaz. Está pensada para el iPhone y vive en el mismo
 contenedor que el panel de cocina, que no cambia.
 
-![Entrada, inicio, estancia, detalle de una luz y clima](capturas/casa-completa.png)
+![Inicio, estancia, clima, energía, seguridad y todo](capturas/casa-completa.png)
 
 ## Ponerla en marcha
 
@@ -18,17 +18,32 @@ Hace falta estar en la wifi de casa o en la VPN. No la publiques en Internet.
 
 | Sección | Qué tiene |
 | --- | --- |
-| Inicio | Luces encendidas (tocar: apagarlas todas), cerraduras, favoritos, lo que suena y las estancias |
-| Estancias | Luces, escenas, persianas, clima, música y TV, enchufes, cámara y sensores de cada una |
-| Clima | La calefacción y el aire, y las temperaturas, humedad y CO₂ |
-| Todo | Buscador de todas las entidades de HA con su estado y sus últimas 24 h. Solo consulta |
+| Inicio | Luces encendidas (tocar: apagarlas todas), puertas abiertas, consumo de ahora, quién está en casa, baterías bajas, favoritos, lo que suena y las estancias |
+| Estancias | Luces, escenas, clima, persianas, enchufes, música y TV, cámara y sensores. En «Más aquí», el resto de sus aparatos |
+| Clima | Una pestaña por habitación: consigna, curva de hoy frente a ayer, sesiones de calefacción, cambios de consigna y gas del mes. Debajo, el aire y los sensores |
+| Energía | Casa, Coche, Red y Gas por día, semana, mes o año, en kWh y €, con quién lo ha gastado |
+| Seguridad | Cámaras, puertas y ventanas, cerraduras, garaje y coche, y las detecciones de ayer y hoy |
+| Todo | Todas las entidades de HA por categorías, con buscador |
 
-Tocar una luz o un enchufe lo enciende o lo apaga; «⋯» abre el detalle (brillo, blanco, color, favorito, ocultar). Los
-favoritos son de cada persona. Lo oculto vale para los dos y se recupera en Ajustes (el avatar).
+- **Luces y estor:** la fila es el regulador. Arrastrar cambia el brillo, tocar enciende o apaga, y el icono de la derecha
+  abre el blanco y el color.
+- **Ficha:** mantener pulsado (o tocar, en lo que no se enciende) abre los mandos, las últimas 24 h y todos los datos de
+  HA. Ahí se añade a favoritos (de cada persona) o se oculta (para los dos; se recupera en Ajustes, «⋮» o el avatar).
+
+De dónde salen las cifras de Energía:
+
+- **Casa, Coche y Red:** las estadísticas de HA de los contadores de `consumo` de config.yaml. Los € son el PVPC de cada
+  hora con impuestos, sin términos fijos. «Usado por» solo separa los circuitos que se miden; lo demás es «Resto».
+- **Gas:** estimado con las horas de caldera ([GAS.md](GAS.md)), por días; por eso no tiene vista de un solo día.
+- **Sesiones de calefacción:** calculadas con el historial de las válvulas (ayer y hoy). «Baja», «Media» y «Alta» es
+  cuánto calor pide cada una.
 
 ## Qué se maneja y qué no
 
-- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS y Pi-hole. Lo comprueba el servidor.
+- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS, Pi-hole, el cargador, los Bosch y las
+  actualizaciones. Lo comprueba el servidor.
+- **Se maneja desde «Todo»:** automatizaciones (activar y ejecutar), scripts, botones (piden confirmación), ajustes
+  numéricos y selectores de los demás aparatos.
 - **No sale en las estancias:** lo oculto en HA, los ajustes y diagnósticos, los interruptores de los Echo y los Sonos, los
   de los Bosch, el cargador (lo lleva [CARGADOR.md](CARGADOR.md)), el Volvo, y los aires de Salón y H. Diego. Está en «Todo».
 - **Repetidos:** una luz que también es interruptor sale una vez, como luz; una tele con varias entidades, la que esté en marcha.
@@ -43,7 +58,8 @@ La sección `casa_completa` de `config/config.example.yaml`: `orden`, `estancias
 
 ## Cómo funciona
 
-El servidor abre el websocket de HA con `HA_TOKEN`: estados, estancias, dispositivos y cambios. Al móvil le llegan por
+`app/hogar.py` lleva las entidades y las órdenes; `app/hogar_datos.py`, la energía, las sesiones y las detecciones;
+`app/hogar_api.py`, la API. El servidor abre el websocket de HA con `HA_TOKEN`: estados, estancias, dispositivos y cambios. Al móvil le llegan por
 Server-Sent Events. El token, las direcciones de las cámaras y las carátulas no salen del servidor. Lo que se guarda va en
 `/data`: `hogar.json` (favoritos y ocultos) y `hogar-clave.bin` (con lo que se firman las sesiones).
 

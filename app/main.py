@@ -163,6 +163,8 @@ async def lifespan(_: FastAPI):
         demo.hogar_load(app.state.hogar)
     else:
         app.state.hogar = hogar.Hogar(ha)
+    # El gas de la casa completa: los segundos de caldera por día, o None si Netatmo no está configurado
+    app.state.gas_days = demo.gas_days if DEMO else (lambda: state["gas"].store.days if state["gas"].configured() else None)
     hogar_task = asyncio.create_task(app.state.hogar.run()) if app.state.hogar.door.configured() and not DEMO else None
     if hogar_task:
         logging.getLogger("hogar").info("Casa completa: entran %s", ", ".join(hogar_api.users_ready()))

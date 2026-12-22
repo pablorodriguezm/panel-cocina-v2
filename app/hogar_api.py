@@ -3,7 +3,11 @@
 GET  /api/hogar-completo                 → estancias, entidades, favoritos y ocultos
 GET  /api/hogar-completo/cambios         → lo que cambia, al momento (Server-Sent Events)
 GET  /api/hogar-completo/todo            → todas las entidades de Home Assistant con su estado
+GET  /api/hogar-completo/entidad/{id}    → la ficha de cualquiera, con sus atributos (y lo pendiente de una lista)
 GET  /api/hogar-completo/historial/{id}  → sus últimas 24 h
+GET  /api/hogar-completo/energia?que=casa|coche|red|gas&periodo=dia|semana|mes|ano&dia=AAAA-MM-DD
+GET  /api/hogar-completo/calefaccion     → curva de hoy, sesiones y cambios de consigna de cada habitación
+GET  /api/hogar-completo/detecciones     → movimiento, puertas y cerraduras de ayer y hoy
 GET  /api/hogar-completo/camara/{id} y /caratula/{id} → imágenes, bajadas por el servidor
 POST /api/hogar-completo/orden           → {entidad, accion, valor…}
 POST /api/hogar-completo/apagar-luces    → {estancia} o toda la casa
@@ -12,13 +16,16 @@ POST /api/hogar-completo/entrar {usuario, clave} y /salir
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+from datetime import date, datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from . import config, demo, hogar, sources
+from . import config, demo, energy, hogar, hogar_datos, house, sources
+from .cache import Cached
 
 log = logging.getLogger("hogar")
 router = APIRouter(prefix="/api/hogar-completo")
@@ -81,6 +88,21 @@ async def everything(request: Request, _: str = Depends(user)):
     return JSONResponse({"entidades": _home(request).everything()}, headers=PRIVATE)
 
 
+@router.get("/entidad/{eid}")
+async def entity(eid: str, request: Request, _: str = Depends(user)):
+    h = _home(request)
+    if eid not in h.states:
+        raise HTTPException(404, "Esa entidad no existe")
+    out = h.detail(eid)
+    if eid.startswith("todo.") and h.ha:
+        try:
+            items = (await h.request({"type": "todo/item/list", "entity_id": eid})).get("items") or []
+            out["pendientes"] = [str(i.get("summary"))[:200] for i in items if i.get("status") != "completed"][:100]
+        except (ConnectionError, RuntimeError, asyncio.TimeoutError) as e:
+            log.info("Sin los elementos de %s: %s", eid, e)
+    return JSONResponse(out, headers=PRIVATE)
+
+
 @router.get("/historial/{eid}")
 async def history(eid: str, request: Request, _: str = Depends(user)):
     h = _home(request)
@@ -92,6 +114,93 @@ async def history(eid: str, request: Request, _: str = Depends(user)):
     except httpx.HTTPError as e:
         raise HTTPException(502, "Home Assistant no da el historial") from e
     return JSONResponse(hogar.history_view(rows, start, end), headers=PRIVATE)
+
+
+_prices: dict[date, dict[datetime, float]] = {}  # el PVPC de cada día ya pedido (los pasados no cambian)
+
+
+async def _pvpc(h: hogar.Hogar, first: date, last: date) -> dict[datetime, float]:
+    if not h.ha:
+        return demo.hogar_prices(first, last)
+    today = datetime.now(config.zone()).date()
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    missing = [d for d in days if d not in _prices]
+    if missing:
+        try:
+            r = await h.ha.client.get(energy.REE_URL, params=energy.ree_params(missing[0], missing[-1]), timeout=sources.TIMEOUT)
+            r.raise_for_status()
+            got: dict[date, dict[datetime, float]] = {}
+            for p in energy.parse_ree(r.json(), config.zone()):
+                got.setdefault(p.time.date(), {}).setdefault(p.time, p.eur_kwh)
+            _prices.update({d: v for d, v in got.items() if d <= today})
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            log.warning("Sin el PVPC de %s a %s: %s", missing[0], missing[-1], type(e).__name__)
+    return {t: v for d in days for t, v in _prices.get(d, {}).items()}
+
+
+@router.get("/energia")
+async def energy_use(request: Request, que: str = "casa", periodo: str = "dia", dia: str | None = None, _: str = Depends(user)):
+    h, now = _home(request), datetime.now(config.zone())
+    try:
+        day = min(date.fromisoformat(dia), now.date()) if dia else now.date()
+    except ValueError:
+        raise HTTPException(400, "Fecha incorrecta")
+    if que not in ("casa", "coche", "red", "gas") or periodo not in hogar_datos.PERIODS or day.year < 2020:
+        raise HTTPException(400, "Se esperaba que, periodo y dia")
+    if que == "gas":
+        return JSONResponse(hogar_datos.gas_view(request.app.state.gas_days(), periodo, day, now), headers=PRIVATE)
+
+    async def prices(first: date, last: date):
+        return await _pvpc(h, first, last)
+    try:
+        data = await hogar_datos.energy_view(que, periodo, day, now, h.statistics if h.ha else demo.hogar_statistics, prices)
+    except (ConnectionError, RuntimeError, asyncio.TimeoutError) as e:
+        log.warning("Sin estadísticas de energía: %s", e)
+        raise HTTPException(502, "Home Assistant no da las estadísticas de energía") from e
+    return JSONResponse(data, headers=PRIVATE)
+
+
+async def _heating(h: hogar.Hogar) -> dict:
+    zone = config.zone()
+    now = datetime.now(zone)
+    since = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    ids = h.heated_rooms()
+
+    async def one(eid: str) -> list[dict]:
+        if not h.ha:
+            return demo.hogar_heating(h.states[eid], since, now)
+        try:
+            return await h.ha.history(eid, since - timedelta(hours=1), now, attributes=True)
+        except httpx.HTTPError as e:
+            log.warning("Historial de %s: %s", eid, type(e).__name__)
+            return []
+    rows = dict(zip(ids, await asyncio.gather(*(one(e) for e in ids))))
+    done, targets = hogar_datos.sessions(rows, since, now)
+    return {"salas": {e: {"curva": house.history_summary(rows[e], now, zone, True) if rows[e] else None, "consignas": targets[e]} for e in ids},
+            "sesiones": done}
+
+
+@router.get("/calefaccion")
+async def heating(request: Request, _: str = Depends(user)):
+    h = _home(request)
+    if h.heating is None:
+        h.heating = Cached("casa-calefaccion", 3 * 60, lambda: _heating(h))
+    got = await h.heating.get()
+    if got["data"] is None:
+        raise HTTPException(502, "Home Assistant no da el historial")
+    return JSONResponse(got["data"], headers=PRIVATE)
+
+
+@router.get("/detecciones")
+async def detections(request: Request, _: str = Depends(user)):
+    h, now = _home(request), datetime.now(config.zone())
+    since = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    ids = h.watched()
+    try:
+        rows = await h.ha.histories(ids, since, now) if h.ha else demo.hogar_detections(ids, since, now)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, "Home Assistant no da el historial") from e
+    return JSONResponse({"detecciones": hogar_datos.detections(rows, since)}, headers=PRIVATE)
 
 
 @router.get("/caratula/{eid}")
@@ -141,7 +250,9 @@ async def _send(h: hogar.Hogar, domain: str, service: str, data: dict) -> None:
 async def order(body: dict, request: Request, who: str = Depends(user)):
     h = _home(request)
     try:
-        domain, service, data = hogar.command(body, h.states, h.catalog())
+        eid = body.get("entidad")
+        cat = {eid: h.meta(eid)} if isinstance(eid, str) and eid in h.states else {}
+        domain, service, data = hogar.command(body, h.states, cat)
     except PermissionError as e:
         raise HTTPException(403, str(e))
     except ValueError as e:

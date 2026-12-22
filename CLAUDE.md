@@ -38,13 +38,16 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml (y a las válvulas Netatmo que descubre `valvulas: auto`), con consigna acotada, modos y presets permitidos (Pausa = modo off de la válvula),
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
-- **Casa completa** (app/hogar.py, app/hogar_api.py, web/casa.*, `docs/CASA-COMPLETA.md`): segunda versión del panel en
+- **Casa completa** (app/hogar.py, app/hogar_datos.py, app/hogar_api.py, web/casa.*, `docs/CASA-COMPLETA.md`): segunda versión del panel en
   `/casa`, para el iPhone, con todo HA por estancias (descubiertas por el websocket de HA, con los cambios al momento por
   SSE). Con clave por persona (`CASA_CLAVE_PABLO` y `CASA_CLAVE_RIM`; sin ellas no se abre); la tablet sigue sin clave.
   Es la excepción a «solo las entidades de config.yaml»: manda sobre luces, enchufes, persianas, clima, música y escenas
   que descubre `catalog`, validadas en `command`. Cerraduras, alarma, garaje, coches, NAS y Pi-hole: solo ver. El cargador
-  y los Bosch no salen (los llevan sus módulos); todo lo demás se consulta en «Todo». Favoritos por persona; ocultos,
-  comunes.
+  y los Bosch no salen (los llevan sus módulos). En «Todo» están todas las entidades de HA, con ficha; ahí se manejan también
+  automatizaciones, botones, ajustes y selectores que no sean de solo ver. Secciones: Inicio, Clima, Energía, Seguridad
+  y Todo. Favoritos por persona; ocultos, comunes. Su estilo es propio (fotos de referencia del usuario): fondo casi
+  blanco `#FAF9F7`, tarjetas blancas, iconos de línea, acento terracota `#A3541F` y las luces como regulador de fila
+  entera; no le apliques la paleta crema de la tablet.
 - **Usuarios:** pantalla de bloqueo con avatar de Pablo y de Rim, **sin PIN**. Lo común igual para los dos;
   lo personal (de momento el trayecto al trabajo, cada uno a un destino distinto) según quién entra.
 - **Menú semanal** (app/menu.py, `docs/MENU.md`): por defecto, los dos planes nutricionales de Pablo

@@ -293,17 +293,22 @@ def meter() -> dict:
     return {**datadis.summary(store, today), "error": None}
 
 
-def gas_spend() -> dict:
-    """Gasto de gas ficticio: horas de caldera de invierno, más por la mañana y por la noche."""
+def gas_days() -> dict[str, float]:
     import random
-    from . import gas
     rnd = random.Random(11)
     now = datetime.now(config.zone())
     days, d = {}, now.date() - timedelta(days=70)
     while d <= now.date():
         days[d.isoformat()] = rnd.uniform(1.5, 5.5) * 3600 * (min(1.0, now.hour / 20) if d == now.date() else 1)
         d += timedelta(days=1)
-    return {**gas.summary(days, now), "actualizado": now.replace(second=0).isoformat(timespec="seconds"), "error": None}
+    return days
+
+
+def gas_spend() -> dict:
+    """Gasto de gas ficticio: horas de caldera de invierno, más por la mañana y por la noche."""
+    from . import gas
+    now = datetime.now(config.zone())
+    return {**gas.summary(gas_days(), now), "actualizado": now.replace(second=0).isoformat(timespec="seconds"), "error": None}
 
 
 def finished_cycle(cycles) -> None:
@@ -352,7 +357,7 @@ def _hogar_rows():
     media = {"supported_features": 1 | 4 | 16 | 32 | 128 | 256 | 16384}
     temp, hum = {"device_class": "temperature", "unit_of_measurement": "°C"}, {"device_class": "humidity", "unit_of_measurement": "%"}
     return [
-        ("Sala de estar", "light.sala", "Sala de estar", "on", {**color, "brightness": 160, "color_temp_kelvin": 2900, "rgb_color": [255, 190, 120], "is_hue_group": True}),
+        ("Sala de estar", "light.sala", "Sala de estar", "on", {**color, "brightness": 188, "color_temp_kelvin": 2900, "rgb_color": [255, 190, 120], "is_hue_group": True}),
         ("Sala de estar", "light.lampara", "Lámpara", "on", {**color, "brightness": 128, "rgb_color": [255, 170, 90]}),
         ("Sala de estar", "light.libro", "Libro", "off", color),
         ("Sala de estar", "light.mesa", "Mesa", "off", color),
@@ -370,6 +375,11 @@ def _hogar_rows():
         ("Dormitorio", "light.armario", "Luz Armario", "off", onoff),
         ("Dormitorio", "climate.dormitorio", "Dormitorio", "auto", {**clim, "current_temperature": 19.8, "temperature": 19, "hvac_action": "idle"}),
         ("Dormitorio", "sensor.dorm_t", "Temperatura", "19.8", temp), ("Dormitorio", "sensor.dorm_c", "CO₂", "612", {"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"}),
+        ("Cocina", "climate.cocina", "Cocina", "auto", {**clim, "current_temperature": 20.9, "temperature": 20, "hvac_action": "idle"}),
+        ("Entrada", "binary_sensor.puerta", "Puerta principal", "off", {"device_class": "door"}),
+        ("Entrada", "binary_sensor.entrada_mov", "Movimiento en la entrada", "off", {"device_class": "motion"}),
+        ("Dormitorio", "binary_sensor.dorm_ventana", "Ventana", "on", {"device_class": "window"}),
+        ("Sala de estar", "binary_sensor.sala_ventana", "Ventana", "off", {"device_class": "window"}),
         ("Baño", "light.bano", "Luz Baño", "off", onoff), ("Baño", "binary_sensor.bano", "Presencia", "off", {"device_class": "occupancy"}),
         ("Entrada", "light.entrada", "Luz Entrada", "off", onoff), ("Entrada", "lock.puerta", "Puerta de casa", "locked", {}),
         ("Entrada", "switch.encendido_aire_acondicionado_switch_0", "Encender aire", "on", {}),
@@ -377,7 +387,16 @@ def _hogar_rows():
         ("Terraza", "camera.exterior", "Cámara exterior", "idle", {}), ("Terraza", "light.terraza", "Terraza TV", "off", onoff),
         ("Terraza", "sensor.terraza_t", "Temperatura", "9.6", temp),
         ("Garaje", "lock.tesla_puertas", "Puertas del Tesla", "locked", {}), ("Garaje", "cover.tesla_maletero", "Maletero", "closed", {}),
-        (None, "automation.luces_noche", "Luces al anochecer", "on", {}), (None, "sensor.luz_pvpc", "Precio de la luz", "0.142", {"unit_of_measurement": "€/kWh"}),
+        ("Cocina", "sensor.echo_bat", "Sensor de la cocina Batería", "12", {"device_class": "battery", "unit_of_measurement": "%"}),
+        ("Cocina", "number.echo_brillo", "Echo Dot Brillo de la pantalla", "40", {"min": 0, "max": 100, "step": 5, "unit_of_measurement": "%"}),
+        ("Cocina", "select.luz_inicio", "Luz Cocina Al encender", "Como estaba", {"options": ["Como estaba", "Encendida", "Apagada"]}),
+        ("Cocina", "switch.echo_no_molestar", "Echo Dot No molestar", "off", {}),
+        (None, "automation.puerta", "Avisar si la puerta queda abierta", "off", {"last_triggered": "2026-12-20T21:10:00+00:00"}),
+        (None, "button.router", "Reiniciar router", "unknown", {}), (None, "person.pablo", "Pablo", "home", {}), (None, "person.rim", "Rim", "not_home", {}),
+        (None, "update.ha", "Home Assistant Core", "on", {"installed_version": "2026.11.2", "latest_version": "2026.12.1", "title": "Home Assistant"}),
+        (None, "update.hue", "Hue Bridge", "off", {"installed_version": "1.70", "latest_version": "1.70"}),
+        (None, "weather.casa", "Casa", "partlycloudy", {"temperature": 9.4, "humidity": 71}), (None, "todo.compra", "Compra", "3", {}),
+        (None, "automation.luces_noche", "Luces al anochecer", "on", {"last_triggered": "2026-12-21T17:02:00+00:00"}), (None, "sensor.luz_pvpc", "Precio de la luz", "0.142", {"unit_of_measurement": "€/kWh"}),
     ]
 
 
@@ -413,6 +432,10 @@ def hogar_command(h, domain: str, service: str, data: dict) -> None:
             st["state"] = "paused" if st["state"] == "playing" else "playing"
         elif service == "volume_set":
             a["volume_level"] = data["volume_level"]
+        elif service == "set_value":
+            st["state"] = str(data["value"])
+        elif service == "select_option":
+            st["state"] = data["option"]
         elif service == "select_source":
             a["source"] = data["source"]
         h.changed({"entity_id": e, "new_state": st})
@@ -425,3 +448,59 @@ def hogar_history(st: dict, start: datetime, end: datetime) -> list[dict]:
         return [{"state": st["state"], "last_changed": start.isoformat()}]
     return [{"state": str(round(base * (1 + 0.06 * math.sin(i / 48 * math.pi)), 2)), "last_changed": (start + timedelta(minutes=15 * i)).isoformat()}
             for i in range(96)]
+
+
+async def hogar_statistics(ids: list[str], start: datetime, end: datetime, step: str) -> dict[str, list[dict]]:
+    """Estadísticas inventadas con la forma de Home Assistant: la casa con picos de comida y cena; el coche, de madrugada."""
+    now, size = datetime.now(timezone.utc), {"5minute": 300, "hour": 3600, "day": 86400}[step]
+    out: dict[str, list[dict]] = {}
+    for n, e in enumerate(ids):
+        rows, t = [], start.astimezone(timezone.utc)
+        car = "v2c" in e
+        while t < min(end.astimezone(timezone.utc), now):
+            h = t.astimezone(config.zone())
+            hour, wave = h.hour + h.minute / 60, 0.5 + 0.5 * math.sin(t.timestamp() / 1100 + n) * math.cos(t.timestamp() / 3700)
+            if car:
+                kw = 7.0 if 2 <= hour < 4.5 and h.day % 2 else 0.0
+                kw = 0.73 if step == "day" else kw
+            else:
+                kw = 0.25 + 0.15 * wave + (1.1 + wave * 0.6) * math.exp(-((hour - 14) ** 2) / 2) + (1.4 + wave * 0.5) * math.exp(-((hour - 21) ** 2) / 3)
+                kw = 0.62 if step == "day" else kw
+            row = {"start": t.timestamp() * 1000, "end": (t.timestamp() + size) * 1000}
+            row.update({"change": kw * size / 3600} if "energ" in e else {"mean": kw * 1000 * 0.4})
+            rows.append(row)
+            t += timedelta(seconds=size)
+        out[e] = rows
+    return out
+
+
+def hogar_prices(first, last) -> dict[datetime, float]:
+    return {datetime.combine(first + timedelta(days=d), datetime.min.time()).replace(hour=h): 0.11 + 0.05 * math.sin((h - 5) / 24 * 2 * math.pi)
+            for d in range((last - first).days + 1) for h in range(24)}
+
+
+def hogar_heating(st: dict, since: datetime, now: datetime) -> list[dict]:
+    a, rows, t = st["attributes"], [], since - timedelta(hours=1)
+    k, target = len(st["entity_id"]) % 3, a["temperature"]
+    while t <= now:
+        h = t.hour + t.minute / 60
+        sp = target if 7 + k / 4 <= h < 23 else target - 2
+        on = any(x + k * 0.15 <= h < x + 0.8 + k * 0.3 for x in (7, 13.5, 19.5))
+        rows.append({"state": "auto", "last_updated": t.astimezone(timezone.utc).isoformat(),
+                     "attributes": {"temperature": sp, "hvac_action": "heating" if on else "idle",
+                                    "current_temperature": round(a["current_temperature"] + 0.7 * math.sin((h - 9 - k) / 24 * 2 * math.pi) + (0.3 if on else 0), 1),
+                                    "heating_power_request": (30 if h % 1 < 0.6 else 60) if on else 0}})
+        t += timedelta(minutes=5)
+    return rows
+
+
+def hogar_detections(ids: list[str], since: datetime, now: datetime) -> dict[str, list[dict]]:
+    out = {}
+    for n, e in enumerate(ids):
+        on, off = ("unlocked", "locked") if e.startswith("lock.") else ("on", "off")
+        rows = [{"entity_id": e, "state": off, "last_changed": since.isoformat()}]
+        for i in range(1, 5):
+            t = since + (now - since) * (i / 5) + timedelta(minutes=17 * n)
+            rows += [{"state": on, "last_changed": t.isoformat()}, {"state": off, "last_changed": (t + timedelta(minutes=2)).isoformat()}]
+        out[e] = [r for r in rows if r["last_changed"] <= now.isoformat()]
+    return out
