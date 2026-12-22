@@ -73,6 +73,16 @@ class HomeAssistant:
         rows = r.json()
         return rows[0] if rows else []
 
+    async def histories(self, entity_ids: list[str], start: datetime, end: datetime) -> dict[str, list[dict]]:
+        """El historial de varias entidades de una vez, sin atributos. El primer estado de cada una lleva su entity_id."""
+        if not entity_ids:
+            return {}
+        r = await self.client.get(f"{self._base}/api/history/period/{start.isoformat()}", headers=self._headers(), timeout=TIMEOUT,
+                                  params={"filter_entity_id": ",".join(entity_ids), "end_time": end.isoformat(),
+                                          "minimal_response": "", "no_attributes": ""})
+        r.raise_for_status()
+        return {rows[0]["entity_id"]: rows for rows in r.json() if rows and rows[0].get("entity_id")}
+
     async def calendar(self, entity_id: str, start: datetime, end: datetime) -> list[dict]:
         r = await self.client.get(f"{self._base}/api/calendars/{entity_id}", headers=self._headers(), timeout=TIMEOUT,
                                   params={"start": start.isoformat(), "end": end.isoformat()})

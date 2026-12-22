@@ -16,4 +16,5 @@ USER panel
 EXPOSE 8090
 HEALTHCHECK --interval=60s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/usuarios', timeout=4)"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090", "--proxy-headers"]
+# Al parar no se espera a los móviles que escuchan los cambios de /casa (su conexión no se cierra nunca)
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090", "--proxy-headers", "--timeout-graceful-shutdown", "3"]

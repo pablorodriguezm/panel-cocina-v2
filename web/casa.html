@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Casa">
+  <title>Casa</title>
+  <link rel="manifest" href="/casa-manifest.json">
+  <link rel="icon" type="image/png" href="/casa-icono-512.png">
+  <link rel="apple-touch-icon" href="/casa-icono-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/casa.css">
+</head>
+<body>
+  <form id="login" class="login" hidden>
+    <h1>Casa</h1>
+    <p>¿Quién eres?</p>
+    <div class="people" id="people"></div>
+    <input id="login-user" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+    <label id="login-pass" hidden>Clave
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button id="login-go" class="primary" hidden>Entrar</button>
+    <p class="problem" id="login-error" role="alert"></p>
+  </form>
+
+  <div id="app" hidden>
+    <p class="offline" id="offline" role="status" hidden></p>
+    <div id="bar" hidden></div>
+    <main id="view"></main>
+    <nav id="nav" aria-label="Secciones"></nav>
+  </div>
+
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="/casa.js"></script>
+</body>
+</html>

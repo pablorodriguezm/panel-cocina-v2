@@ -35,6 +35,7 @@ GET  /api/gas             → gasto de gas en directo: horas de caldera de Netat
 POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
 GET /api/usuario/{id}     → lo de cada uno: su trayecto
 GET /api/usuarios         → avatares de la pantalla de bloqueo y ajustes de pantalla
+/api/hogar-completo/…     → la casa completa (/casa), con clave: app/hogar_api.py
 GET /api/salud            → estado de cada fuente (para depurar)
 """
 from __future__ import annotations
@@ -53,7 +54,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, hogar, hogar_api, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -156,7 +157,20 @@ async def lifespan(_: FastAPI):
     bosch_task = asyncio.create_task(state["bosch"].run()) if bosch.cfg()["activo"] and not DEMO else None
     # Una comprobación de Atresplayer al arrancar, para que salga en el registro sin esperar a abrir la TV
     atres_task = asyncio.create_task(state["tv"].atres_check()) if not DEMO else None
+    # Casa completa (/casa): todo Home Assistant por su websocket. Solo si hay alguna clave CASA_CLAVE_…
+    if DEMO:
+        app.state.hogar = hogar.Hogar(None, door=hogar.Door(lambda: {u["id"]: demo.HOGAR_KEY for u in config.public_users()}))
+        demo.hogar_load(app.state.hogar)
+    else:
+        app.state.hogar = hogar.Hogar(ha)
+    # El gas de la casa completa: los segundos de caldera por día, o None si Netatmo no está configurado
+    app.state.gas_days = demo.gas_days if DEMO else (lambda: state["gas"].store.days if state["gas"].configured() else None)
+    hogar_task = asyncio.create_task(app.state.hogar.run()) if app.state.hogar.door.configured() and not DEMO else None
+    if hogar_task:
+        logging.getLogger("hogar").info("Casa completa: entran %s", ", ".join(hogar_api.users_ready()))
     yield
+    if hogar_task:
+        hogar_task.cancel()
     if atres_task:
         atres_task.cancel()
     if bosch_task:
@@ -405,6 +419,7 @@ async def health():
     gas_warning = calefaccion.stale_gas_price(datetime.now(config.zone()).date())
     out["precio_gas"] = {"ok": gas_warning is None, "error": gas_warning}
     out["shelly_tarifa"] = state["shelly"].status
+    out["casa_completa"] = app.state.hogar.health()
     out["copias"] = state["backups"].status()
     out["tv_mi_lista"] = state["iptv"].status()
     await state["tv"].atres_check()
@@ -712,6 +727,14 @@ async def menu_swap(request: Request):
     if not state["menu"].swap(fecha, meal):
         raise HTTPException(409, "No hay otro plato de ese tipo esta semana")
     return _menu_view(menu.monday(fecha))
+
+
+app.include_router(hogar_api.router)
+
+
+@app.get("/casa")
+async def full_house():
+    return FileResponse(WEB / "casa.html")
 
 
 @app.get("/")
