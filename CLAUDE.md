@@ -39,7 +39,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
 - **Casa completa** (app/hogar.py, app/hogar_datos.py, app/hogar_api.py, web/casa.*, `docs/CASA-COMPLETA.md`): segunda versión del panel en
-  `/casa`, para el iPhone, con todo HA por estancias (descubiertas por el websocket de HA, con los cambios al momento por
+  `/casa`, para iPhone, iPad y ordenador (columnas desde 700, 1000 y 1600 px; compruébalo en todos), con todo HA por estancias (descubiertas por el websocket de HA, con los cambios al momento por
   SSE). Con clave por persona (`CASA_CLAVE_PABLO` y `CASA_CLAVE_RIM`; sin ellas no se abre); la tablet sigue sin clave.
   Es la excepción a «solo las entidades de config.yaml»: manda sobre luces, enchufes, persianas, clima, música y escenas
   que descubre `catalog`, validadas en `command`. Cerraduras, alarma, garaje, coches, NAS y Pi-hole: solo ver. El cargador

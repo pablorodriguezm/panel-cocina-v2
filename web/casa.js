@@ -244,7 +244,7 @@ const step = (e, dir, small) => `<button class="round ${small ? "s" : ""}" data-
 function climatePill(e) {
   const can = e.disponible && !e.solo_ver && e.consigna != null && e.estado !== "off";
   const now = !e.disponible ? "No disponible" : `${deg(e.actual)}${e.accion === "heating" ? " · calentando" : e.accion === "cooling" ? " · enfriando" : e.estado === "off" ? " · Apagado" : ""}`;
-  return `<div class="pill ${e.disponible ? "" : "bad"}" ${active(e) ? 'style="color:var(--accent)"' : ""}>${svg(icon(e))}<button class="t" style="min-height:46px" data-do="abrir" data-id="${esc(e.id)}"><b>${esc(e.nombre)}</b><small>${now}</small></button>${can ? `${step(e, -1, true)}<span class="big">${deg(e.consigna)}</span>${step(e, 1, true)}` : ""}</div>`;
+  return `<div class="pill temp ${e.disponible ? "" : "bad"}" ${active(e) ? 'style="color:var(--accent)"' : ""}>${svg(icon(e))}<button class="t" style="min-height:46px" data-do="abrir" data-id="${esc(e.id)}"><b>${esc(e.nombre)}</b><small>${now}</small></button>${can ? `<span class="ctl">${step(e, -1, true)}<span class="big">${deg(e.consigna)}</span>${step(e, 1, true)}</span>` : ""}</div>`;
 }
 function mediaPill(e) {
   const live = ["playing", "paused"].includes(e.estado);
@@ -283,9 +283,17 @@ function viewHome() {
       ${data.potencia_w != null ? `<button class="chip" data-go="energia">${svg("bolt")}${data.potencia_w >= 1000 ? `${num(data.potencia_w / 1000, 2)} kW` : `${num(data.potencia_w, 0)} W`}</button>` : ""}
       ${people.map((p) => `<button class="chip" data-do="ficha" data-id="${esc(p.id)}">${svg("person")}${esc(p.nombre)}: ${esc(rawStatus(p).toLowerCase())}</button>`).join("")}
       ${low ? `<button class="chip" data-go="todo/baterias">${svg("battery")}${low} ${low === 1 ? "batería baja" : "baterías bajas"}</button>` : ""}${pending ? `<button class="chip" data-go="todo/actualizaciones">${svg("update")}${pending} ${pending === 1 ? "actualización" : "actualizaciones"}</button>` : ""}</div>
-    ${section("", "Favoritos", data.favoritos.length ? grid(data.favoritos.map((id) => data.entidades[id]).filter(Boolean).map((e) => pill(e, true)).join("")) : '<p class="empty">Mantén pulsado un dispositivo y toca «Añadir a favoritos» para tenerlo aquí.</p>')}
-    ${section("", "Sonando", grid(every().filter((e) => e.tipo === "media_player" && e.estado === "playing").map(mediaPill).join(""), "wide"))}
-    ${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}`;
+    <div class="cols home"><div class="a">${section("", "Favoritos", data.favoritos.length ? grid(data.favoritos.map((id) => data.entidades[id]).filter(Boolean).map((e) => pill(e, true)).join("")) : '<p class="empty">Mantén pulsado un dispositivo y toca «Añadir a favoritos» para tenerlo aquí.</p>')}</div>
+    <div class="b">${section("", "Sonando", grid(every().filter((e) => e.tipo === "media_player" && e.estado === "playing").map(mediaPill).join(""), "wide"))}${wide() ? homeExtras() : ""}</div>
+    <div class="c">${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}</div></div>`;
+}
+
+// Al lado, cuando hay sitio: el consumo de hoy y las cámaras
+const wide = () => innerWidth >= 1000;
+function homeExtras() {
+  const d = remote(`/energia?que=casa&periodo=dia&dia=${localDay(new Date())}`, 60000).data, cams = every().filter((e) => e.tipo === "camera");
+  return `${d?.configurado && d.total != null ? section("", "Consumo de hoy", `<p class="hero" style="font-size:38px">${num(d.total, 2)}<small class="soft">kWh</small></p>${dayChart("inicio", d, "Consumo de hoy")}`) : ""}
+    ${section("", cams.length > 1 ? "Cámaras" : "Cámara", cams.length ? `<div class="cams">${cams.map(camera).join("")}</div>` : "")}`;
 }
 
 function viewRoom(id) {
@@ -320,8 +328,15 @@ function ticks(lo, hi, n = 3) {
 
 /* `pts`: [x, y] con x entre 0 y `xMax`; `bars`: barras en vez de curva. Una sola escala. Tocar o pasar por encima dice el
    valor de cada punto (`tip`). */
-function chart(id, { pts, xMax, xLabels, bars, zero, target, old, heat, unit = "", tip, label }) {
-  const W = 340, H = 190, L = 30, R = 4, T = 8, B = 22, ys = [...pts, ...(target || []), ...(old || [])].map((p) => p[1]).filter((v) => v != null);
+const chart = (id, o) => { charts[id] = { o }; return `<div data-plot="${id}">${plot(id, o, 340)}</div>`; };
+// Se dibuja con el ancho que tiene de verdad: así la letra y las líneas miden lo mismo en todas las pantallas
+function fitCharts(root) {
+  root.querySelectorAll("[data-plot]").forEach((b) => { if (b.clientWidth && b.clientWidth !== 340) b.innerHTML = plot(b.dataset.plot, charts[b.dataset.plot].o, b.clientWidth); });
+}
+
+function plot(id, o, W) {
+  const { pts, xMax, bars, zero, target, old, heat, unit = "", tip, label } = o, xLabels = typeof o.xLabels === "function" ? o.xLabels(W) : o.xLabels;
+  const H = Math.round(Math.min(440, Math.max(190, W * 0.36))), L = 34, R = 4, T = 8, B = 22, ys = [...pts, ...(target || []), ...(old || [])].map((p) => p[1]).filter((v) => v != null);
   if (!ys.length) return '<p class="empty" style="margin-top:12px">Sin datos en este periodo.</p>';
   let lo = zero ? 0 : Math.min(...ys), hi = Math.max(...ys);
   if (hi - lo < 0.02) hi = lo + (zero ? 0.02 : 1);
@@ -332,7 +347,7 @@ function chart(id, { pts, xMax, xLabels, bars, zero, target, old, heat, unit = "
   const slot = (W - L - R) / xMax, bw = Math.min(24, Math.max(2, slot - 2));
   const barPath = (a, b) => { const cx = x(a + 0.5), top = y(b), h = y(0) - top, r = Math.min(4, h, bw / 2); return b > 0 ? `<path class="bar" d="M${f(cx - bw / 2)} ${f(y(0))}V${f(top + r)}q0 ${f(-r)} ${f(r)} ${f(-r)}h${f(bw - 2 * r)}q${f(r)} 0 ${f(r)} ${f(r)}V${f(y(0))}z"/>` : ""; };
   const good = pts.filter((p) => p[1] != null);
-  charts[id] = { pts: good, x: (a) => x(bars ? a + 0.5 : a) / W, W, tip };
+  charts[id] = { o, pts: good, x: (a) => x(bars ? a + 0.5 : a) / W, W, tip };
   return `<div class="plot" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
     <defs><linearGradient id="g-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".03"/></linearGradient></defs>
     ${tk.map((v) => `<line class="gl" x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}"/><text x="${L - 6}" y="${f(y(v) + 4)}" text-anchor="end">${num(v, 2)}${unit}</text>`).join("")}
@@ -344,7 +359,7 @@ function chart(id, { pts, xMax, xLabels, bars, zero, target, old, heat, unit = "
 
 function inspect(e) {
   const box = e.target.closest?.("[data-chart]"), c = box && charts[box.dataset.chart];
-  if (!c || !c.pts.length) return;
+  if (!c?.pts?.length) return;
   const rect = box.getBoundingClientRect(), at = (e.clientX - rect.left) / rect.width;
   const p = c.pts.reduce((a, b) => Math.abs(c.x(b[0]) - at) < Math.abs(c.x(a[0]) - at) ? b : a);
   const line = box.querySelector(".cross"), tip = box.querySelector(".tip"), pos = c.x(p[0]);
@@ -356,8 +371,10 @@ document.addEventListener("pointermove", inspect);
 document.addEventListener("pointerdown", inspect);
 document.addEventListener("pointerout", (e) => { const b = e.target.closest?.("[data-chart]"); if (b && e.pointerType === "mouse" && !b.contains(e.relatedTarget)) { b.querySelector(".tip").hidden = true; b.querySelector(".cross").style.visibility = "hidden"; } });
 
-const HOURS = [[0, "00:00"], [360, "06:00"], [720, "12:00"], [1080, "18:00"]];
 const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
+const hours = (w) => { const s = w < 520 ? 360 : w < 1000 ? 180 : 120; return Array.from({ length: 1440 / s }, (_, i) => [i * s, clock(i * s)]); };
+const minuteOf = (t) => +t.slice(11, 13) * 60 + +t.slice(14, 16);
+const dayChart = (id, d, label) => chart(id, { pts: d.puntos.map(([t, v]) => [minuteOf(t), v]), xMax: 1440, xLabels: hours, zero: true, tip: (q) => `${clock(q[0])} · ${num(q[1], 2)} kWh`, label });
 
 // ---------- Energía ----------
 
@@ -374,29 +391,29 @@ function viewEnergy() {
   const p = energyPeriod(), day = energy.dia || localDay(new Date()), c = remote(`/energia?que=${energy.que}&periodo=${p}&dia=${day}`, energy.dia ? 3600000 : 60000), d = c.data;
   const short = (s) => parseDay(s).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   const title = p === "dia" ? (energy.dia ? short(day) : "Hoy") : p === "mes" ? parseDay(day).toLocaleDateString("es-ES", { month: "long" }) : p === "ano" ? day.slice(0, 4) : d ? `${short(d.desde)} – ${short(d.hasta)}` : short(day);
-  const top = `<div class="tabs" role="tablist">${[["casa", "Casa", "home"], ["coche", "Coche", "car"], ["red", "Red", "tower"], ["gas", "Gas", "flame"]].map(([id, n, i]) => `<button role="tab" aria-selected="${energy.que === id}" data-do="energia" data-que="${id}">${svg(i)}${n}</button>`).join("")}</div>
+  const top = `<div class="energy-top"><div class="tabs" role="tablist">${[["casa", "Casa", "home"], ["coche", "Coche", "car"], ["red", "Red", "tower"], ["gas", "Gas", "flame"]].map(([id, n, i]) => `<button role="tab" aria-selected="${energy.que === id}" data-do="energia" data-que="${id}">${svg(i)}${n}</button>`).join("")}</div>
     <div class="when"><div><button class="icon-btn" data-do="mover" data-dir="-1" aria-label="Anterior">${svg("left")}</button><b>${title}</b><button class="icon-btn" data-do="mover" data-dir="1" aria-label="Siguiente" ${energy.dia ? "" : "disabled"}>${svg("right")}</button></div>
-      <select class="pick" id="periodo" aria-label="Periodo">${PERIODS.filter(([id]) => energy.que !== "gas" || id !== "dia").map(([id, n]) => `<option value="${id}" ${id === p ? "selected" : ""}>${n}</option>`).join("")}</select></div>`;
+      <select class="pick" id="periodo" aria-label="Periodo">${PERIODS.filter(([id]) => energy.que !== "gas" || id !== "dia").map(([id, n]) => `<option value="${id}" ${id === p ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
   if (!d) return top + waiting(c);
   if (!d.configurado) return `${top}<p class="empty">${energy.que === "gas" ? "Falta conectar Netatmo para calcular el gas (docs/GAS.md)." : "Falta «consumo.energia_total» en config.yaml para esta pestaña."}</p>`;
   const what = { casa: "Total consumido", coche: "Cargado en el coche", red: "Comprado a la red", gas: "Gas gastado, estimado" }[d.que];
   const first = d.desde, days = Math.round((parseDay(d.hasta) - parseDay(first)) / 864e5) + 1;
-  const pos = (t) => p === "dia" ? +t.slice(11, 13) * 60 + +t.slice(14, 16) : p === "ano" ? +t.slice(5, 7) - 1 : Math.round((parseDay(t) - parseDay(first)) / 864e5);
+  const pos = (t) => p === "dia" ? minuteOf(t) : p === "ano" ? +t.slice(5, 7) - 1 : Math.round((parseDay(t) - parseDay(first)) / 864e5);
   const name = (v) => p === "dia" ? clock(v) : p === "ano" ? new Date(2026, v, 1).toLocaleDateString("es-ES", { month: "long" }) : (() => { const x = parseDay(first); x.setDate(x.getDate() + v); return x.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }); })();
   const pts = d.puntos.map(([t, v]) => [pos(t), v]), bars = p !== "dia";
-  const xLabels = p === "dia" ? HOURS : p === "ano" ? [..."EFMAMJJASOND"].map((l, i) => [i + 0.5, l]) : p === "semana" ? [..."LMXJVSD"].map((l, i) => [i + 0.5, l]) : [1, 8, 15, 22, 29].filter((n) => n <= days).map((n) => [n - 0.5, n]);
+  const xLabels = p === "dia" ? hours : p === "ano" ? [..."EFMAMJJASOND"].map((l, i) => [i + 0.5, l]) : p === "semana" ? [..."LMXJVSD"].map((l, i) => [i + 0.5, l]) : (w) => Array.from({ length: days }, (_, i) => i + 1).filter((n) => (n - 1) % (w < 520 ? 7 : w < 1000 ? 3 : 1) === 0).map((n) => [n - 0.5, n]);
   const shareRow = (i, ic) => `<div>${svg(ic)}<span class="t">${esc(i.nombre)}${i.eur != null ? `<small>${eur(i.eur)}</small>` : ""}</span><span class="n">${kwh(i.kwh)}</span><span class="p">${i.pct == null ? "–" : `${i.pct} %`}</span></div>`;
   const ICON = { Casa: "home", Coche: "car", Calefacción: "flame", "Agua caliente": "drop", Resto: "dots" };
   // La tabla: el día, por horas; lo demás, igual que las barras
   const table = {};
   pts.forEach(([v, k]) => { const key = p === "dia" ? Math.floor(v / 60) * 60 : v; table[key] = (table[key] || 0) + k; });
-  return `${top}<p class="soft">${what}</p><p class="hero">${d.total == null ? "–" : num(d.total, d.total >= 100 ? 0 : 2)}<small class="soft">kWh</small></p>
+  return `${top}<div class="cols energy"><div class="a"><p class="soft">${what}</p><p class="hero">${d.total == null ? "–" : num(d.total, d.total >= 100 ? 0 : 2)}<small class="soft">kWh</small></p>
     ${d.eur != null ? `<p class="soft">${eur(d.eur)} con impuestos, sin términos fijos${d.horas != null ? ` · ${num(d.horas)} h de caldera` : ""}</p>` : ""}
     <h3 style="margin-top:28px;justify-content:space-between">${p === "dia" ? d.paso_min === 5 ? "Consumo cada 5 minutos" : "Consumo por horas" : p === "ano" ? "Consumo por meses" : "Consumo por días"}<span class="soft" style="font-weight:400;font-size:14px">kWh</span></h3>
-    ${chart("energia", { pts, bars, xMax: p === "dia" ? 1440 : p === "ano" ? 12 : days, xLabels, zero: true, tip: (q) => `${name(q[0])} · ${num(q[1], 2)} kWh`, label: `${what}, ${title}` })}
-    ${d.desglose.length ? `<h3 style="margin:26px 0 12px">Usado por</h3><div class="box">${d.desglose.map((i) => shareRow(i, ICON[i.nombre] || (/clima|aire/i.test(i.nombre) ? "snow" : /ventil/i.test(i.nombre) ? "fan" : "plug"))).join("")}</div>` : ""}
-    ${d.tramos.length ? `<h3 style="margin:26px 0 12px">Por periodo de la tarifa</h3><div class="box">${d.tramos.map((i) => shareRow(i, { Valle: "moon", Llano: "sunset", Punta: "sun" }[i.nombre])).join("")}</div>` : ""}
-    ${pts.length ? `<details data-keep="tabla" style="margin-top:12px"><summary class="more">Ver como tabla ${svg("chev", "chev")}</summary><div class="plain">${Object.entries(table).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<div><span class="t soft">${name(+k)}</span><b>${kwh(+v.toFixed(3))}</b></div>`).join("")}</div></details>` : ""}`;
+    ${chart("energia", { pts, bars, xMax: p === "dia" ? 1440 : p === "ano" ? 12 : days, xLabels, zero: true, tip: (q) => `${name(q[0])} · ${num(q[1], 2)} kWh`, label: `${what}, ${title}` })}</div>
+    <div class="b"><div class="lists">${d.desglose.length ? `<div><h3>Usado por</h3><div class="box">${d.desglose.map((i) => shareRow(i, ICON[i.nombre] || (/clima|aire/i.test(i.nombre) ? "snow" : /ventil/i.test(i.nombre) ? "fan" : "plug"))).join("")}</div></div>` : ""}
+    ${d.tramos.length ? `<div><h3>Por periodo de la tarifa</h3><div class="box">${d.tramos.map((i) => shareRow(i, { Valle: "moon", Llano: "sunset", Punta: "sun" }[i.nombre])).join("")}</div></div>` : ""}</div>
+    ${pts.length ? `<details data-keep="tabla" style="margin-top:12px"><summary class="more">Ver como tabla ${svg("chev", "chev")}</summary><div class="plain">${Object.entries(table).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<div><span class="t soft">${name(+k)}</span><b>${kwh(+v.toFixed(3))}</b></div>`).join("")}</div></details>` : ""}</div></div>`;
 }
 
 // ---------- Clima ----------
@@ -408,29 +425,29 @@ function viewClimate() {
   const outside = (s) => /terraza|exterior|jard|outdoor/i.test(`${s.estancia} ${s.nombre} ${s.id}`);
   const list = (l) => l.length ? `<div class="box">${l.map((s) => `<button data-do="abrir" data-id="${esc(s.id)}">${svg(icon(s))}<span class="t">${esc(s.estancia || s.nombre)}<small>${esc(s.nombre)}</small></span><span class="n">${esc(status(s))}</span></button>`).join("")}</div>` : "";
   const name = (id) => data.entidades[id]?.nombre || id, room = c.data?.salas[e?.id], k = room?.curva;
-  let html = "";
+  let html = "", tabs = "", side = "", below = "";
   if (e) {
-    html = `<div class="rooms" role="tablist">${rooms.map((r) => `<button role="tab" aria-selected="${r === e}" data-do="sala" data-id="${esc(r.id)}">${esc(r.nombre)}<span>${deg(r.actual)}</span></button>`).join("")}</div>
-      <div style="display:flex;justify-content:space-between;align-items:center"><h3 class="${e.accion === "heating" ? "lead" : ""}">${svg("flame")}${!e.disponible ? "No disponible" : e.accion === "heating" ? "Calentando" : e.estado === "off" ? "Apagada" : "Sin pedir calor"}</h3><button class="more" data-do="abrir" data-id="${esc(e.id)}">Modos</button></div>
+    tabs = `<div class="rooms" role="tablist">${rooms.map((r) => `<button role="tab" aria-selected="${r === e}" data-do="sala" data-id="${esc(r.id)}">${esc(r.nombre)}<span>${deg(r.actual)}</span></button>`).join("")}</div>`;
+    html = `<div style="display:flex;justify-content:space-between;align-items:center"><h3 class="${e.accion === "heating" ? "lead" : ""}">${svg("flame")}${!e.disponible ? "No disponible" : e.accion === "heating" ? "Calentando" : e.estado === "off" ? "Apagada" : "Sin pedir calor"}</h3><button class="more" data-do="abrir" data-id="${esc(e.id)}">Modos</button></div>
       ${e.disponible && e.consigna != null && !e.solo_ver ? `<div class="setpoint">${step(e, -1)}${deg(e.consigna)}${step(e, 1)}</div>` : ""}`;
     if (!c.data) html += waiting(c);
     else {
       const heat = [];
       k?.serie.forEach((s, i) => { if (s[2] > 0) heat.push([i * k.paso, Math.min((i + 1) * k.paso, k.ahora)]); });
       html += k ? `<h3 style="margin-top:26px">Hoy${k.vs_ayer?.hora != null ? `<span class="soft" style="font-weight:400;font-size:14.5px">${k.vs_ayer.hora ? `${k.vs_ayer.hora > 0 ? "+" : ""}${deg(k.vs_ayer.hora)} que` : "igual que"} ayer a esta hora</span>` : ""}</h3>
-        ${chart("sala", { pts: k.serie.map((s, i) => [i * k.paso, s[0]]), target: k.serie.map((s, i) => [i * k.paso, s[1]]), old: k.ayer.map((v, i) => [i * k.paso, v]), heat, xMax: k.minutos_dia, xLabels: HOURS, unit: "°", tip: (q) => { const s = k.serie[q[0] / k.paso]; return `${clock(q[0])} · ${deg(q[1])}${s?.[1] != null ? ` · consigna ${deg(s[1])}` : ""}`; }, label: `Temperatura de hoy en ${e.nombre}` })}
+        ${chart("sala", { pts: k.serie.map((s, i) => [i * k.paso, s[0]]), target: k.serie.map((s, i) => [i * k.paso, s[1]]), old: k.ayer.map((v, i) => [i * k.paso, v]), heat, xMax: k.minutos_dia, xLabels: hours, unit: "°", tip: (q) => { const s = k.serie[q[0] / k.paso]; return `${clock(q[0])} · ${deg(q[1])}${s?.[1] != null ? ` · consigna ${deg(s[1])}` : ""}`; }, label: `Temperatura de hoy en ${e.nombre}` })}
         <div class="key"><span><i></i>Temperatura</span><span><i class="k2"></i>Consigna</span><span><i class="k3"></i>Ayer</span>${heat.length ? "<span>La franja de abajo: calentando</span>" : ""}</div>` : '<p class="empty" style="margin-top:16px">Sin historial de esta habitación.</p>';
       const mine = c.data.sesiones.filter((s) => s.pasos.some((x) => x.sala === e.id));
       let day = "";
-      html += `<h3 style="margin-top:34px">${svg("flame")}Sesiones de calefacción</h3>${mine.length ? mine.slice(0, 12).map((s, n) => { const dn = dayName(s.desde), head = dn !== day ? `<p class="soft" style="margin-top:16px;font-weight:500">${dn}</p>` : ""; day = dn; const change = s.respuesta[e.id];
+      side = `<h3>${svg("flame")}Sesiones de calefacción</h3>${mine.length ? mine.slice(0, 12).map((s, n) => { const dn = dayName(s.desde), head = dn !== day ? `<p class="soft" style="margin-top:16px;font-weight:500">${dn}</p>` : ""; day = dn; const change = s.respuesta[e.id];
         return `${head}<details class="session" data-keep="sesion-${s.desde}" ${n ? "" : "open"}><summary><span><b style="font-size:19px">${time(s.desde)}–${s.en_curso ? "ahora" : time(s.hasta)}</b><br><span class="soft">Pidió calor primero: ${esc(name(s.primera))}</span></span><span class="lead">${s.minutos} min</span>${svg("chev", "chev")}</summary>
-          <div class="plain">${s.pasos.map((x) => `<div><span class="soft" style="width:52px">${time(x.cuando)}</span><span class="t">${esc(name(x.sala))}</span><span><span class="lead" style="font-weight:500">${x.nivel}</span> <span class="soft">· ${x.minutos} min</span></span></div>`).join("")}</div>${change != null ? `<p class="soft" style="padding-bottom:14px">Cambio en ${esc(e.nombre)}: <b style="color:var(--ink)">${change > 0 ? "+" : ""}${num(change)} °C</b></p>` : ""}</details>`; }).join("") : '<p class="soft" style="margin-top:10px">Ni hoy ni ayer ha pedido calor.</p>'}
-        <h3 style="margin-top:34px;justify-content:space-between">Cambios de consigna<span class="soft" style="font-weight:400">${room.consignas.length}</span></h3><div class="plain">${room.consignas.slice(0, 15).map((x) => `<div><span class="t soft">${ago(x.cuando)}</span><b>${num(x.grados)} °C</b></div>`).join("") || '<p class="soft">Ninguno desde ayer.</p>'}</div>`;
+          <div class="plain">${s.pasos.map((x) => `<div><span class="soft" style="width:52px">${time(x.cuando)}</span><span class="t">${esc(name(x.sala))}</span><span><span class="lead" style="font-weight:500">${x.nivel}</span> <span class="soft">· ${x.minutos} min</span></span></div>`).join("")}</div>${change != null ? `<p class="soft" style="padding-bottom:14px">Cambio en ${esc(e.nombre)}: <b style="color:var(--ink)">${change > 0 ? "+" : ""}${num(change)} °C</b></p>` : ""}</details>`; }).join("") : '<p class="soft" style="margin-top:10px">Ni hoy ni ayer ha pedido calor.</p>'}`;
+      below = `<h3 style="justify-content:space-between">Cambios de consigna<span class="soft" style="font-weight:400">${room.consignas.length}</span></h3><div class="plain">${room.consignas.slice(0, 15).map((x) => `<div><span class="t soft">${ago(x.cuando)}</span><b>${num(x.grados)} °C</b></div>`).join("") || '<p class="soft">Ninguno desde ayer.</p>'}</div>`;
     }
     const g = remote(`/energia?que=gas&periodo=mes&dia=${localDay(new Date())}`, 600000).data;
-    if (g?.configurado && g.total != null) html += `<h3 style="margin:34px 0 12px">${svg("receipt")}Gas de este mes</h3><div class="box"><button data-do="energia" data-que="gas">${svg("flame")}<span class="t">${kwh(g.total)}<small>Estimado · ${num(g.horas)} h de caldera</small></span><span class="n">${eur(g.eur)}</span></button></div>`;
+    if (g?.configurado && g.total != null) below += `<h3 style="margin:34px 0 12px">${svg("receipt")}Gas de este mes</h3><div class="box"><button data-do="energia" data-que="gas">${svg("flame")}<span class="t">${kwh(g.total)}<small>Estimado · ${num(g.horas)} h de caldera</small></span><span class="n">${eur(g.eur)}</span></button></div>`;
   }
-  return `${html}${section("❄️", "Aire", airs.length ? `<div class="rows">${airs.map(climatePill).join("")}</div>` : "")}${section("🌡️", "Dentro", list(sensors.filter((s) => !outside(s))))}${section("🪴", "Fuera", list(sensors.filter(outside)))}` || '<p class="empty">No hay nada de clima en Home Assistant.</p>';
+  return `${tabs}<div class="cols climate"><div class="a">${html}</div><div class="b">${side}</div><div class="c">${below}${section("❄️", "Aire", airs.length ? `<div class="rows">${airs.map(climatePill).join("")}</div>` : "")}${section("🌡️", "Dentro", list(sensors.filter((s) => !outside(s))))}${section("🪴", "Fuera", list(sensors.filter(outside)))}</div></div>`;
 }
 
 // ---------- Seguridad ----------
@@ -442,11 +459,11 @@ function viewSecurity() {
   const c = remote("/detecciones", 30000), events = c.data?.detecciones || [], days = {};
   events.slice(0, limit).forEach((x) => (days[dayName(x.cuando)] ||= []).push(x));
   const car = every().filter((e) => e.ajena || (e.estancia && plain(e.estancia) === "garaje" && ["cover", "lock"].includes(e.tipo)));
-  return `${section("📹", "Cámaras", every().some((e) => e.tipo === "camera") ? `<div class="cams">${every().filter((e) => e.tipo === "camera").map(camera).join("")}</div>` : "").replace("<h2>", '<h2 style="margin-top:4px">')}
-    ${section("🚪", "Puertas y ventanas", grid(by("lock", "door", "garage_door", "opening").map((e) => pill(e, true)).join("") + by("window").map((e) => pill(e, true)).join("")))}
+  return `<div class="cols security"><div class="a">${section("📹", "Cámaras", every().some((e) => e.tipo === "camera") ? `<div class="cams">${every().filter((e) => e.tipo === "camera").map(camera).join("")}</div>` : "")}</div>
+    <div class="c">${section("🚪", "Puertas y ventanas", grid(by("lock", "door", "garage_door", "opening").map((e) => pill(e, true)).join("") + by("window").map((e) => pill(e, true)).join("")))}
     ${section("🚗", "Garaje y coche", grid(car.map((e) => pill(e)).join("")))}
-    ${section("🔥", "Agua, humo y gas", grid(safety.map((e) => pill(e, true)).join("")))}
-    ${section("🚶", "Detecciones", `${grid(motion.map((e) => pill(e, true)).join(""))}${!c.data ? waiting(c) : events.length ? Object.entries(days).map(([d, l]) => `<section class="card"><p style="font-weight:500">${d}</p><div class="line">${l.map((x) => { const e = data.entidades[x.id]; return e ? `<button data-do="abrir" data-id="${esc(x.id)}"><span class="dot ${["on", "unlocked", "open"].includes(x.estado) ? "on" : ""}"></span><b>${esc(e.nombre)}</b><span>${esc(status({ ...e, disponible: true, estado: x.estado }))}</span><small>${esc(e.estancia || "")}</small><small>${time(x.cuando)}</small></button>` : ""; }).join("")}</div></section>`).join("") + (events.length > limit ? '<button class="more" data-do="mas">Ver más</button>' : "") : '<p class="soft" style="margin-top:14px">Sin movimientos desde ayer.</p>'}`)}`;
+    ${section("🔥", "Agua, humo y gas", grid(safety.map((e) => pill(e, true)).join("")))}</div>
+    <div class="b">${section("🚶", "Detecciones", `${grid(motion.map((e) => pill(e, true)).join(""))}${!c.data ? waiting(c) : events.length ? Object.entries(days).map(([d, l]) => `<section class="card"><p style="font-weight:500">${d}</p><div class="line">${l.map((x) => { const e = data.entidades[x.id]; return e ? `<button data-do="abrir" data-id="${esc(x.id)}"><span class="dot ${["on", "unlocked", "open"].includes(x.estado) ? "on" : ""}"></span><b>${esc(e.nombre)}</b><span>${esc(status({ ...e, disponible: true, estado: x.estado }))}</span><small>${esc(e.estancia || "")}</small><small>${time(x.cuando)}</small></button>` : ""; }).join("")}</div></section>`).join("") + (events.length > limit ? '<button class="more" data-do="mas">Ver más</button>' : "") : '<p class="soft" style="margin-top:14px">Sin movimientos desde ayer.</p>'}`)}</div></div>`;
 }
 
 // ---------- Todo ----------
@@ -474,15 +491,17 @@ function resultsAll() {
   const c = remote("/todo", 60000), all = c.data?.entidades, cat = route().arg;
   if (!all) return waiting(c);
   const words = plain(query).split(/\s+/).filter(Boolean);
+  const n = {};
+  all.forEach((e) => { const k = categoryOf(e); n[k] = (n[k] || 0) + 1; });
   if (!cat && !words.length) {
-    const n = {};
-    all.forEach((e) => { const k = categoryOf(e); n[k] = (n[k] || 0) + 1; });
     return `<div class="grid cats" style="margin-top:16px">${CATEGORIES.filter((x) => n[x[0]]).map(([id, name, ic]) => `<button class="pill" data-go="todo/${id}">${svg(ic)}<span class="t"><b>${name}</b><small>${n[id]}</small></span></button>`).join("")}</div><p class="soft" style="margin-top:18px">${all.length} entidades en total. Está todo lo de Home Assistant.</p>`;
   }
   let found = all.filter((e) => (!cat || categoryOf(e) === cat) && words.every((w) => plain(`${e.nombre} ${e.id} ${e.estancia} ${e.aparato}`).includes(w)));
   if (cat === "actualizaciones") found = [...found].sort((a, b) => (b.estado === "on") - (a.estado === "on"));
   if (cat === "baterias") { const v = (e) => e.estado === "on" ? 0 : isNaN(parseFloat(e.estado)) ? 999 : +e.estado; found = [...found].sort((a, b) => v(a) - v(b)); }
-  return `<p class="soft" style="margin:14px 0 10px">${found.length} ${found.length === 1 ? "resultado" : "resultados"}</p>${found.length ? `<div class="box">${found.slice(0, limit).map(anyRow).join("")}</div>` : ""}${found.length > limit ? '<button class="more" data-do="mas">Ver más</button>' : ""}`;
+  const list = `<p class="soft" style="margin:14px 0 10px">${found.length} ${found.length === 1 ? "resultado" : "resultados"}</p>${found.length ? `<div class="box">${found.slice(0, limit).map(anyRow).join("")}</div>` : ""}${found.length > limit ? '<button class="more" data-do="mas">Ver más</button>' : ""}`;
+  // Con sitio, las categorías se quedan a la izquierda y se salta de una a otra
+  return wide() ? `<div class="browse"><div class="menu">${CATEGORIES.filter((x) => n[x[0]]).map(([id, name, ic]) => `<button data-go="todo/${id}" ${id === cat ? 'aria-current="true"' : ""}>${svg(ic)}<span>${name}</span><small>${n[id]}</small></button>`).join("")}</div><div>${list}</div></div>` : list;
 }
 
 // ---------- Pintar ----------
@@ -501,9 +520,9 @@ function render() {
   const title = tab === "estancia" ? data.estancias.find((r) => r.id === arg)?.nombre || "Estancia" : tab === "todo" && arg ? CATEGORIES.find((c) => c[0] === arg)?.[1] || "Todo" : TABS.find((t) => t[0] === tab)?.[1] || "";
   $("#bar").hidden = current === "inicio" && tab !== "estancia";
   $("#bar").innerHTML = `<div>${arg ? `<button class="icon-btn" data-go="${current}" aria-label="Volver">${svg("back")}</button>` : ""}<h1>${esc(title)}</h1><button class="icon-btn" data-do="ajustes" aria-label="Ajustes">${svg("dots")}</button></div>`;
-  $("#view").className = tab === "estancia" ? "room" : ["energia", "clima", "todo"].includes(tab) ? "narrow" : "";
+  $("#view").className = tab === "estancia" ? "room" : "";
   charts = {};
-  const keep = new Map($$("#view details[data-keep]").map((d) => [d.dataset.keep, d.open])), scroll = $(".rooms")?.scrollLeft;
+  const keep = new Map($$("#view details[data-keep]").map((d) => [d.dataset.keep, d.open])), scroll = $(".rooms")?.scrollLeft, top = scrollY;
   if (tab === "todo") {
     // El buscador no se repinta con cada cambio: se perdería lo que se está escribiendo
     if (moved || !$("#q")) {
@@ -518,18 +537,21 @@ function render() {
     $$("#view [data-camera]").forEach((i) => { const was = old.get(i.dataset.camera); if (was) i.replaceWith(was); });
     cameras();
   }
+  fitCharts($("#view"));
   if (moved) { shown = location.hash; scrollTo(0, 0); }
-  else { $$("#view details[data-keep]").forEach((d) => { if (keep.has(d.dataset.keep)) d.open = keep.get(d.dataset.keep); }); if (scroll) $(".rooms").scrollLeft = scroll; }
+  else { if (scrollY !== top) scrollTo(0, top); $$("#view details[data-keep]").forEach((d) => { if (keep.has(d.dataset.keep)) d.open = keep.get(d.dataset.keep); }); if (scroll) $(".rooms").scrollLeft = scroll; }
   $$("#view .lrow").forEach(near);
   if (open?.id && $("#sheet").open) drawSheet();
 }
 
-// Con el tirador justo encima del número, se quita: se ve hasta dónde llega por el color
+// Con el tirador justo encima del nombre o del número, se quita: se ve hasta dónde llega por el color
 function near(row) {
   const v = row.querySelector("[data-slide] .v");
   if (!v) return;
-  const r = row.getBoundingClientRect(), t = v.getBoundingClientRect(), at = r.left + parseFloat(row.style.getPropertyValue("--p")) / 100 * r.width;
-  row.toggleAttribute("data-near", at > t.left - 12 && at < t.right + 12);
+  const name = document.createRange();
+  name.selectNodeContents(row.querySelector("[data-slide] b"));
+  const r = row.getBoundingClientRect(), at = r.left + parseFloat(row.style.getPropertyValue("--p")) / 100 * r.width;
+  row.toggleAttribute("data-near", [v, name].some((x) => { const t = x.getBoundingClientRect(); return at > t.left - 10 && at < t.right + 10; }));
 }
 
 function cameras(again) {
@@ -586,6 +608,7 @@ function drawSheet() {
     ${attrs.length ? `<details style="margin-top:14px" ${was ? "open" : ""}><summary class="more">Todos los datos ${svg("chev", "chev")}</summary><div class="plain" style="font-size:14.5px"><div><span class="soft t">Entidad</span><span style="overflow-wrap:anywhere">${esc(e.id)}</span></div>${attrs.map(([k, v]) => `<div><span class="soft t">${esc(k)}</span><span style="max-width:60%;overflow-wrap:anywhere">${esc(v)}</span></div>`).join("")}</div></details>` : ""}
     ${inHome ? `<div class="manage"><button data-do="favorito" data-on="${!fav}">${fav ? "★ Quitar de favoritos" : "☆ Añadir a favoritos"}</button><button data-do="ocultar">Ocultar</button></div>` : ""}`;
   if (oldCam) s.querySelector("[data-camera]")?.replaceWith(oldCam);
+  fitCharts(s);
   s.querySelectorAll("input[type=range]").forEach(fill);
   s.scrollTop = scroll;
   if (e.tipo === "camera") cameras();
@@ -712,7 +735,13 @@ function release(e) {
 }
 document.addEventListener("pointerup", release);
 document.addEventListener("pointercancel", release);
-document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], [data-slide]")) e.preventDefault(); });
+// Con ratón, el botón derecho hace lo mismo que mantener pulsado
+let byMouse = false;
+document.addEventListener("pointerdown", (e) => { byMouse = e.pointerType === "mouse"; if (e.button) pressing = false; });
+document.addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-hold], [data-slide]"); if (!b) return; e.preventDefault(); if (byMouse) openSheet(b.dataset.id); });
+// Al girar el iPad, partir la pantalla o cambiar la ventana de tamaño
+let sizeTimer;
+addEventListener("resize", () => { clearTimeout(sizeTimer); sizeTimer = setTimeout(render, 120); });
 
 document.addEventListener("click", async (ev) => {
   if (swallow) { swallow = false; ev.preventDefault(); return; }

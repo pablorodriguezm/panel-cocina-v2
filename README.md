@@ -43,7 +43,7 @@ Diseño y lógica basados en [eusonlito/Planify-Dashboard](https://github.com/eu
    Abre `http://<ip-de-zimaos>:8090`. En `http://<ip-de-zimaos>:8090/api/salud` se ve qué fuente falla.
 5. **Tablet:** ver [docs/TABLET.md](docs/TABLET.md).
 
-**Casa completa** (`/casa`, con clave): todo Home Assistant por estancias, pensado para el iPhone ([docs/CASA-COMPLETA.md](docs/CASA-COMPLETA.md)).
+**Casa completa** (`/casa`, con clave): todo Home Assistant por estancias, para iPhone, iPad y ordenador ([docs/CASA-COMPLETA.md](docs/CASA-COMPLETA.md)).
 
 Para desplegar desde GitHub con Portainer, sin entrar en el servidor: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
