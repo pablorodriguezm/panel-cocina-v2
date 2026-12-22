@@ -230,6 +230,7 @@ bosch:
 #   favoritos: [light.sala_de_estar, cover.estore] # la portada de quien aún no ha elegido la suya
 #   ocultar: []
 #   solo_ver: []                                  # se ven, pero no se manejan
+#   fuera: []                                     # no son de esta casa: no salen ni en «Todo», ni ellas ni su aparato
 
 pantalla:
   # Vuelve a la pantalla de bloqueo tras estos segundos sin tocar.

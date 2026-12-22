@@ -43,7 +43,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   SSE). Con clave por persona (`CASA_CLAVE_PABLO` y `CASA_CLAVE_RIM`; sin ellas no se abre); la tablet sigue sin clave.
   Es la excepción a «solo las entidades de config.yaml»: manda sobre luces, enchufes, persianas, clima, música y escenas
   que descubre `catalog`, validadas en `command`. Cerraduras, alarma, garaje, coches, NAS, Pi-hole y la cámara Eufy
-  (graba en iCloud por Apple Home; no la quites de ahí): solo ver. El cargador
+  (graba en iCloud por Apple Home; no la quites de ahí): solo ver. Lo que no es de esta casa (el Volvo y lo de Galicia:
+  los Daikin de Salón y H. Diego y la cámara del garaje) no sale en ningún sitio, ni en «Todo» (`away`). El cargador
   y los Bosch no salen (los llevan sus módulos). En «Todo» están todas las entidades de HA, con ficha; ahí se manejan también
   automatizaciones, botones, ajustes y selectores que no sean de solo ver. Secciones: Inicio, Clima, Energía, Seguridad
   y Todo. Favoritos por persona; ocultos, comunes. Su estilo es propio (fotos de referencia del usuario): fondo casi

@@ -68,7 +68,11 @@ Sale sola cualquier cámara que esté en Home Assistant, con una foto cada 10 se
 - **Se maneja desde «Todo»:** automatizaciones (activar y ejecutar), scripts, botones (piden confirmación), ajustes
   numéricos y selectores de los demás aparatos.
 - **No sale en las estancias:** lo oculto en HA, los ajustes y diagnósticos, los interruptores de los Echo y los Sonos, los
-  de los Bosch, el cargador (lo lleva [CARGADOR.md](CARGADOR.md)), el Volvo, y los aires de Salón y H. Diego. Está en «Todo».
+  de los Bosch, el cargador (lo lleva [CARGADOR.md](CARGADOR.md)) y el pestillo del cable del Tesla. Está en «Todo».
+- **No sale en ningún sitio, ni en «Todo»:** lo que está en HA pero no es de esta casa: el Volvo y lo de Galicia (los
+  aires de Salón y H. Diego y la cámara del garaje). Con cada uno se va su aparato entero: sensores, ajustes y unidad
+  exterior. De los Daikin solo se queda `climate.daikinap69395_room_temperature`, y no sale ninguna cámara que se llame
+  «garaje» o esté en esa estancia. Para quitar algo más, su entidad en `casa_completa.fuera` de config.yaml.
 - **Repetidos:** una luz que también es interruptor sale una vez, como luz; una tele con varias entidades, la que esté en marcha.
 - La corriente del aire no se corta en marcha sin confirmarlo.
 - En las habitaciones de Netatmo solo salen «Programa» y «Boost»: Fuera y Antihielo valen para toda la casa y están en
@@ -76,8 +80,8 @@ Sale sola cualquier cámara que esté en Home Assistant, con una foto cada 10 se
 
 ## Ajustes en config.yaml (opcional)
 
-La sección `casa_completa` de `config/config.example.yaml`: `orden`, `estancias`, `nombres`, `favoritos`, `ocultar` y
-`solo_ver`. Las estancias salen de Home Assistant: lo mejor es asignarlas allí (se releen cada 10 minutos).
+La sección `casa_completa` de `config/config.example.yaml`: `orden`, `estancias`, `nombres`, `favoritos`, `ocultar`,
+`solo_ver` y `fuera`. Las estancias salen de Home Assistant: lo mejor es asignarlas allí (se releen cada 10 minutos).
 
 ## Cómo funciona
 

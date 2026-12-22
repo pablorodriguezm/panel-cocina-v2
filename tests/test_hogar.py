@@ -49,8 +49,7 @@ def test_catalog_leaves_out_settings_duplicates_and_what_others_manage():
         ("Cocina", st("switch.echo_dot_cocina_do_not_disturb_switch")), ("Cocina", st("switch.horno_energia")),
         ("Cocina", st("switch.cocina_echo_dot_cocina_ascending_alarm")), ("Baño", st("switch.detector_bano_indicador_led")),
         ("Habitación entrada", st("light.smart_switch_2308_dnd")), ("Garaje", st("light.evse_192_168_1_227_logo_led")),
-        ("Garaje", st("switch.evse_192_168_1_227_pausar_sesion")), (None, st("climate.h_diego_room_temperature")),
-        (None, st("lock.volvo_ex30_cerradura", state="locked")), (None, st("media_player.this_device")),
+        ("Garaje", st("switch.evse_192_168_1_227_pausar_sesion")), (None, st("media_player.this_device")),
         ("Habitación entrada", st("switch.smart_switch_2308_outlet", "Mesa Pablo")),
         ("Sala de estar", st("media_player.75_neo_qled", "75 Neo QLED", "unavailable")),
         ("Sala de estar", st("media_player.75_neo_qled_3", '75" Neo QLED', "on")),
@@ -136,6 +135,43 @@ def test_registry_uses_the_area_of_the_device():
                                 "entidades": {"entities": [{"ei": "light.a", "di": "d1", "pl": "hue"}, {"ei": "light.b", "ec": 0, "hb": True}]}})
     assert reg["entidades"]["light.a"] == {"area": "a1", "oculta": False, "ajuste": False, "dispositivo": "d1", "plataforma": "hue"}
     assert reg["entidades"]["light.b"] == {"area": None, "oculta": True, "ajuste": True, "dispositivo": None, "plataforma": None}
+
+
+def test_what_is_not_from_this_house_is_nowhere():
+    rows = [("climate.daikinap69395_room_temperature", "daikin_onecta", "casa"), ("sensor.daikinap69395_exterior", "daikin_onecta", "casa-ext"),
+            ("climate.salon_room_temperature", "daikin_onecta", "salon"), ("switch.salon_modo_eco", "daikin_onecta", "salon"),
+            ("sensor.unidad_exterior", "daikin_onecta", "salon-ext"), ("climate.cocina_galicia", "daikin_onecta", "nuevo"),
+            ("lock.volvo_ex30_cerradura", "volvo", "coche"), ("sensor.bateria", "volvo", "coche"), ("media_player.salon", "sonos", "sonos"),
+            ("camera.garaje", "eufy_sdk", "cam-g"), ("switch.movimiento", "eufy_sdk", "cam-g"), ("camera.entrada", "eufy_sdk", "cam-e"),
+            ("camera.trasera", "eufy_sdk", "cam-t"), ("switch.puerta_garaje", "shelly", "rele"), ("light.otra", "hue", "hue")]
+    reg = hogar.parse_registry({
+        "areas": [{"area_id": "g", "name": "Garaje"}],
+        "dispositivos": [{"id": d, "area_id": "g" if d in ("cam-t", "rele") else None, "name": d, "via_device_id": up}
+                         for d, up in {r[2]: {"casa-ext": "casa", "salon-ext": "salon"}.get(r[2]) for r in rows}.items()],
+        "entidades": {"entities": [{"ei": e, "pl": p, "di": d} for e, p, d in rows]}})
+    mine = {"climate.daikinap69395_room_temperature", "sensor.daikinap69395_exterior", "media_player.salon", "camera.entrada",
+            "switch.puerta_garaje", "light.otra"}
+    h = hogar.Hogar()
+    h.load([st(e) for e, _, _ in rows])
+    assert {"climate.salon_room_temperature", "lock.volvo_ex30_cerradura", "camera.garaje"}.isdisjoint(h.states)  # aun sin registro
+    h.set_registry(reg)
+    assert set(h.states) == {x["id"] for x in h.everything()} == mine
+    assert set(h.catalog()) <= mine
+    h.changed({"entity_id": "camera.garaje", "new_state": st("camera.garaje", state="recording")})  # un cambio no la devuelve
+    h.changed({"entity_id": "sensor.volvo_ex30_km", "new_state": st("sensor.volvo_ex30_km")})       # ni una nueva la cuela
+    h.changed({"entity_id": "light.otra", "new_state": st("light.otra", state="off")})
+    h.changed({"entity_id": "light.nueva", "new_state": st("light.nueva")})
+    assert set(h.states) == mine | {"light.nueva"} and h.states["light.otra"]["state"] == "off"
+    h.changed({"entity_id": "light.nueva", "new_state": None})
+    assert set(h.states) == mine
+
+
+def test_more_things_out_from_the_config(cfg):
+    cfg.write_text(CFG + "casa_completa: {fuera: [light.a]}\n", encoding="utf-8")
+    config.load.cache_clear()
+    states, reg = make(("S", st("light.a")), ("S", st("switch.a_led")), ("S", st("light.b")))
+    reg["entidades"]["light.a"]["dispositivo"] = reg["entidades"]["switch.a_led"]["dispositivo"] = "d"
+    assert hogar.away(states, reg) == {"light.a", "switch.a_led"}
 
 
 def test_eufy_camera_is_view_only():
@@ -419,7 +455,7 @@ def test_settings_automations_and_buttons_from_all():
                        ("Cocina", st("select.s", state="a", options=["a", "b"])), ("Cocina", st("switch.echo_do_not_disturb")),
                        ("Garaje", st("number.evse_corriente", state="6", min=6, max=32)), ("Cocina", st("switch.horno_energia")),
                        ("Cocina", st("select.lavavajillas_programa", options=["eco"])), (None, st("button.tesla_model_y_honk", state="unknown")),
-                       (None, st("switch.nas")), (None, st("update.x")), (None, st("climate.h_diego_room_temperature", hvac_modes=["off"])))
+                       (None, st("switch.nas")), (None, st("update.x")))
     h = hogar.Hogar()
     h.set_registry(reg)
     h.load(list(states.values()))
@@ -434,6 +470,6 @@ def test_settings_automations_and_buttons_from_all():
     with pytest.raises(ValueError):
         do("update.x", "instalar")
     for e, a in [("number.evse_corriente", "valor"), ("switch.horno_energia", "apagar"), ("select.lavavajillas_programa", "opcion"),
-                 ("button.tesla_model_y_honk", "pulsar"), ("switch.nas", "apagar"), ("climate.h_diego_room_temperature", "modo")]:
+                 ("button.tesla_model_y_honk", "pulsar"), ("switch.nas", "apagar")]:
         with pytest.raises(PermissionError):
             do(e, a, valor=1)
