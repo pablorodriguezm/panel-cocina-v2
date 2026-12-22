@@ -299,6 +299,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
   border-radius: 10px; padding: 4px 9px; white-space: nowrap; pointer-events: none; z-index: 2; line-height: 1.2;
   box-shadow: 0 4px 12px rgba(0,0,0,.18); }
 .bar-tip small { display: block; font-size: 11.5px; opacity: .8; font-variant-numeric: tabular-nums; }
+.bar-tip .tip-best { font-size: 12.5px; font-weight: 600; opacity: 1; margin-top: 1px; }
 .bar-tip b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .recs { display: flex; flex-direction: column; gap: 6px; }
@@ -499,7 +500,22 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .dbar { height: 8px; border-radius: 999px; background: var(--highlight); overflow: hidden; }
 .dbar div { height: 100%; border-radius: 999px; background: #8E5BC8; }
 .dev.na { opacity: .5; }
-.consumo > .col { min-height: 0; }
+.consumo > .col { min-height: 0; min-width: 0; }
+/* Contador y Gas crecen según lo que haya que contar: las tarjetas no se aplastan y, si no cabe todo, se desplaza la vista */
+#v-consumo { overflow-y: auto; scrollbar-width: none; }
+#v-consumo::-webkit-scrollbar { display: none; }
+.consumo .card { flex-shrink: 0; }
+.consumo .card.fill { min-height: 232px; }
+#power-now .pnow b { font-size: 60px; }
+#power-now .pnow { margin: 0 0 4px; }
+#power-now > .note { margin: 0; }
+/* Aparatos en dos columnas compactas, para verlos sin desplazar */
+.devs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; align-content: start; }
+.devs .dev { padding: 6px 0 8px; border-bottom: 0; }
+.devs .dev-top { font-size: 15px; gap: 8px; margin-bottom: 5px; }
+.devs .dev-top span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.devs .dev-top b { flex: none; }
+#power-devices > .note { margin: 8px 0 0; font-size: 13px; }
 .mt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 10px; }
 .mt-stat { display: flex; flex-direction: column; gap: 1px; }
 .mt-stat span { color: var(--ink-soft); font-size: 14px; }

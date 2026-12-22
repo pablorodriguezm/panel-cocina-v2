@@ -1810,8 +1810,10 @@ function renderHeatCost() {
       el aire sale más barato mientras esté por debajo de <b>${euros(h.empate_pvpc)} €/kWh</b> (precio PVPC, como en «Luz hoy»).</p>${outdoorNote(h.exterior)}${realAir(h.real)}`;
   tapBars(el.querySelector(".bars"), "calefaccion", h.horas, (i) => {
     const x = h.horas[i];
-    return `<small>${barHours(h.horas, i)} · ${Math.round(x.temp)}° fuera · mejor ${x.mejor === "aire" ? "el aire" : "el gas"}</small>
-      <b>❄️ ${euros(x.aire)} € · 🔥 ${euros(h.gas.eur_kwh_calor)} €</b>`;
+    const pct = Math.round(x.ahorro * 100);  // el mismo «% más barato» que el de ahora, arriba en la tarjeta
+    return `<small>${barHours(h.horas, i)} · ${Math.round(x.temp)}° fuera</small>
+      <b>❄️ ${euros(x.aire)} € · 🔥 ${euros(h.gas.eur_kwh_calor)} €</b>
+      <small class="tip-best">${pct ? `${x.mejor === "aire" ? "El aire" : "El gas"}, un ${pct} % más barato` : "Cuestan casi lo mismo"}</small>`;
   });
 }
 
@@ -2293,7 +2295,8 @@ function renderConsumption() {
   const c = block?.data;
   if (!c) {
     const msg = block?.error ? "Home Assistant no responde." : block ? "Añade la sección «consumo» en config.yaml." : "Cargando…";
-    ["power-now", "power-hours", "power-devices"].forEach((id) => { $(id).innerHTML = `<p class="empty">${msg}</p>`; });
+    [["power-now", "⚡", "Consumo ahora", "#F5A623"], ["power-hours", "📊", "Hoy, hora a hora", "#3F7FD9"], ["power-devices", "🔌", "Por aparato", "#8E5BC8"]]
+      .forEach(([id, ic, title, tint]) => { $(id).innerHTML = head(ic, title, tint) + `<p class="empty">${msg}</p>`; });
     return;
   }
   const e = energy();
@@ -2328,12 +2331,14 @@ function renderConsumption() {
 
   const devs = c.aparatos || [];
   const ref = Math.max(1, c.ahora_w || 0, ...devs.map((d) => d.w || 0));
+  const scrolled = $("power-devices").querySelector(".scroll")?.scrollTop || 0; // se repinta cada 15 s: que no vuelva arriba
   $("power-devices").innerHTML = head("🔌", "Por aparato", "#8E5BC8") + (devs.length
-    ? `<div class="scroll">${devs.map((d) => `<div class="dev${d.disponible ? "" : " na"}">
+    ? `<div class="scroll devs">${devs.map((d) => `<div class="dev${d.disponible ? "" : " na"}">
         <div class="dev-top"><span>${esc(d.nombre)}</span><b>${d.disponible ? watts(d.w) : "sin datos"}</b></div>
         <div class="dbar"><div style="width:${d.disponible ? Math.min(100, ((d.w || 0) / ref) * 100) : 0}%"></div></div></div>`).join("")}</div>
        ${c.ahora_w ? `<p class="note">Las barras, sobre el total de la casa (${watts(c.ahora_w)}).</p>` : ""}`
     : `<p class="empty">Añade aparatos en config.yaml (consumo → aparatos).</p>`);
+  if (scrolled) $("power-devices").querySelector(".scroll")?.scrollTo(0, scrolled);
 }
 
 async function loadConsumption() {

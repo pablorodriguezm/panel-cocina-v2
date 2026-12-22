@@ -23,6 +23,8 @@ del gas y la potencia contratada de la luz se pagan igual se use o no.
   rebajaron a 0,30 €/GJ desde el 22 de marzo (RDL 7/2026) y volvió por escalones hasta octubre (RDL 18/2026). La
   factura aplica el tipo del día en que se emite a todo su consumo. Comprobado con las facturas de Curenergía desde octubre
   de 2025.
+- **Hora a hora:** al tocar una barra sale su hora, la temperatura prevista, lo que cuesta el kWh de calor con cada uno
+  y cuánto más barato es el mejor. El porcentaje es la diferencia sobre el más caro, igual que el de ahora.
 - **Precio de empate:** el PVPC por encima del cual empieza a compensar el gas con la temperatura de ahora.
 
 ## Temperatura exterior: Internet y los sensores de casa
