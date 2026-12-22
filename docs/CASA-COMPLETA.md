@@ -1,6 +1,6 @@
 # Casa completa (`/casa`)
 
-Todo Home Assistant por estancias, para no tener que abrir su interfaz. Está pensada para el iPhone y vive en el mismo
+Todo Home Assistant por estancias, para no tener que abrir su interfaz. Se adapta al iPhone, al iPad y al ordenador, y vive en el mismo
 contenedor que el panel de cocina, que no cambia.
 
 ![Inicio, estancia, clima, energía, seguridad y todo](capturas/casa-completa.png)
@@ -27,8 +27,19 @@ Hace falta estar en la wifi de casa o en la VPN. No la publiques en Internet.
 
 - **Luces y estor:** la fila es el regulador. Arrastrar cambia el brillo, tocar enciende o apaga, y el icono de la derecha
   abre el blanco y el color.
-- **Ficha:** mantener pulsado (o tocar, en lo que no se enciende) abre los mandos, las últimas 24 h y todos los datos de
+- **Ficha:** mantener pulsado (o tocar, en lo que no se enciende; con ratón, también el botón derecho) abre los mandos, las últimas 24 h y todos los datos de
   HA. Ahí se añade a favoritos (de cada persona) o se oculta (para los dos; se recupera en Ajustes, «⋮» o el avatar).
+
+Según el ancho de la ventana (también con la pantalla partida del iPad):
+
+![En el ordenador, el iPad tumbado y el iPad vertical](capturas/casa-completa-pantallas.png)
+
+| Ancho | Dónde | Cómo se reparte |
+| --- | --- | --- |
+| Menos de 700 px | iPhone vertical, iPad partido | Una columna, barra abajo |
+| Desde 700 px | iPad vertical, iPhone tumbado | Barra a la derecha; estancias y clima en dos columnas |
+| Desde 1000 px | iPad tumbado, tablet | Todo en dos bloques. En Inicio, además, el consumo de hoy y la cámara; en «Todo», las categorías a la izquierda |
+| Desde 1600 px | Ordenador, 27 pulgadas | Tres columnas y gráficas más grandes |
 
 De dónde salen las cifras de Energía:
 

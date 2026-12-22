@@ -732,9 +732,21 @@ async def menu_swap(request: Request):
 app.include_router(hogar_api.router)
 
 
+# El navegador pregunta siempre si hay versión nueva: tras desplegar no mezcla el estilo de antes con el código de ahora
+FRESH = {"Cache-Control": "no-cache"}
+
+
+class Web(StaticFiles):
+    def file_response(self, full_path, *args, **kwargs):
+        res = super().file_response(full_path, *args, **kwargs)
+        if Path(full_path).name.startswith("casa"):
+            res.headers.update(FRESH)
+        return res
+
+
 @app.get("/casa")
 async def full_house():
-    return FileResponse(WEB / "casa.html")
+    return FileResponse(WEB / "casa.html", headers=FRESH)
 
 
 @app.get("/")
@@ -742,4 +754,4 @@ async def index():
     return FileResponse(WEB / "index.html")
 
 
-app.mount("/", StaticFiles(directory=WEB), name="web")
+app.mount("/", Web(directory=WEB), name="web")
