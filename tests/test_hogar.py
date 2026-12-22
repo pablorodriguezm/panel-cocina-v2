@@ -133,9 +133,27 @@ def test_view_never_carries_home_assistant_tokens():
 
 def test_registry_uses_the_area_of_the_device():
     reg = hogar.parse_registry({"areas": [{"area_id": "a1", "name": "Cocina"}], "dispositivos": [{"id": "d1", "area_id": "a1"}],
-                                "entidades": {"entities": [{"ei": "light.a", "di": "d1"}, {"ei": "light.b", "ec": 0, "hb": True}]}})
-    assert reg["entidades"]["light.a"] == {"area": "a1", "oculta": False, "ajuste": False, "dispositivo": "d1"}
-    assert reg["entidades"]["light.b"] == {"area": None, "oculta": True, "ajuste": True, "dispositivo": None}
+                                "entidades": {"entities": [{"ei": "light.a", "di": "d1", "pl": "hue"}, {"ei": "light.b", "ec": 0, "hb": True}]}})
+    assert reg["entidades"]["light.a"] == {"area": "a1", "oculta": False, "ajuste": False, "dispositivo": "d1", "plataforma": "hue"}
+    assert reg["entidades"]["light.b"] == {"area": None, "oculta": True, "ajuste": True, "dispositivo": None, "plataforma": None}
+
+
+def test_eufy_camera_is_view_only():
+    states, reg = make(("Entrada", st("camera.entrada", state="idle")), ("Entrada", st("switch.entrada_activada")),
+                       ("Entrada", st("select.entrada_calidad", state="a", options=["a", "b"])), ("Entrada", st("button.entrada_reiniciar")),
+                       ("Entrada", st("switch.lampara")))
+    for e, entry in reg["entidades"].items():
+        entry["plataforma"] = "shelly" if e == "switch.lampara" else "eufy_sdk"
+    reg["entidades"]["select.entrada_calidad"]["ajuste"] = True
+    h = hogar.Hogar()
+    h.set_registry(reg)
+    h.load(list(states.values()))
+    for body in ({"entidad": "switch.entrada_activada", "accion": "apagar"}, {"entidad": "button.entrada_reiniciar", "accion": "pulsar"},
+                 {"entidad": "select.entrada_calidad", "accion": "opcion", "valor": "b"}):
+        with pytest.raises(PermissionError):
+            hogar.command(body, h.states, {body["entidad"]: h.meta(body["entidad"])})
+    assert "camera.entrada" in h.catalog()
+    assert {x["id"] for x in h.everything() if not x["solo_ver"]} == {"switch.lampara"}
 
 
 def test_door(tmp_path):

@@ -49,10 +49,22 @@ De dónde salen las cifras de Energía:
 - **Sesiones de calefacción:** calculadas con el historial de las válvulas (ayer y hoy). «Baja», «Media» y «Alta» es
   cuánto calor pide cada una.
 
+## Cámaras
+
+Sale sola cualquier cámara que esté en Home Assistant, con una foto cada 10 segundos.
+
+- **Netatmo (terraza):** por la integración de Netatmo.
+- **Eufy:** por [ha-eufy-sdk](https://github.com/mega-yfue/ha-eufy-sdk) (integración) y su
+  [puente](https://github.com/mega-yfue/ha-eufy-sdk-addon) (aplicación de HA), no oficiales, con una segunda cuenta de Eufy
+  que tiene la cámara compartida. Entra como la app de Eufy, sin quitarla de Apple Home. Graba en iCloud, y sus
+  interruptores y ajustes podrían cortarlo: por eso el panel no los maneja. Si deja de grabar, para el puente.
+- **Aqara G2H Pro:** no está en el panel. Graba en iCloud y no se ha encontrado cómo llevar su imagen a HA sin quitarla de
+  Apple Home.
+
 ## Qué se maneja y qué no
 
-- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS, Pi-hole, el cargador, los Bosch y las
-  actualizaciones. Lo comprueba el servidor.
+- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS, Pi-hole, el cargador, los Bosch, la
+  cámara Eufy con todos sus ajustes y las actualizaciones. Lo comprueba el servidor.
 - **Se maneja desde «Todo»:** automatizaciones (activar y ejecutar), scripts, botones (piden confirmación), ajustes
   numéricos y selectores de los demás aparatos.
 - **No sale en las estancias:** lo oculto en HA, los ajustes y diagnósticos, los interruptores de los Echo y los Sonos, los

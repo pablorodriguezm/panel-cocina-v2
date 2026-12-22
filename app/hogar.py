@@ -48,6 +48,8 @@ NOT_USED = {"lock.tesla_model_y_charge_port_latch", "climate.salon_room_temperat
 VIEW_ONLY = re.compile(r"\.tesla_|\.volvo_|^switch\.(nas|pi_hole)(_|$)")
 VIEW_ONLY_DOMAINS = {"lock", "alarm_control_panel", "camera", "sensor", "binary_sensor"}
 VIEW_ONLY_COVERS = {"garage", "gate", "door"}
+# La integración de la cámara Eufy: sus interruptores y ajustes podrían cortar lo que graba en iCloud
+VIEW_ONLY_PLATFORMS = {"eufy_sdk"}
 
 CONTROLS = {"light", "switch", "cover", "climate", "media_player", "scene", "lock", "alarm_control_panel", "camera"}
 SENSOR_CLASSES = {"temperature", "humidity", "carbon_dioxide", "pm25", "illuminance"}
@@ -113,10 +115,12 @@ def clean_name(st: dict, area: str | None = None) -> str:
     return name
 
 
-def protected(eid: str, area: str | None, device_class: str | None = None) -> bool:
-    """De solo ver, esté en las estancias o en «Todo»: cerraduras, alarma, garaje, coches, NAS, Pi-hole, cargador y Bosch."""
+def protected(eid: str, area: str | None, device_class: str | None = None, platform: str | None = None) -> bool:
+    """De solo ver, esté en las estancias o en «Todo»: cerraduras, alarma, garaje, coches, NAS, Pi-hole, cargador, Bosch
+    y la cámara Eufy."""
     domain = _domain(eid)
-    return (domain in VIEW_ONLY_DOMAINS or eid in cfg()["solo_ver"] or eid in NOT_USED or bool(VIEW_ONLY.search(eid) or MANAGED.search(eid))
+    return (domain in VIEW_ONLY_DOMAINS or platform in VIEW_ONLY_PLATFORMS or eid in cfg()["solo_ver"] or eid in NOT_USED
+            or bool(VIEW_ONLY.search(eid) or MANAGED.search(eid))
             or (domain == "cover" and device_class in VIEW_ONLY_COVERS) or house.room_key(area) == "garaje")
 
 
@@ -152,7 +156,8 @@ def catalog(states: dict[str, dict], registry: dict | None = None, hidden=(), ke
             continue
         forced = c["estancias"].get(eid)
         area = str(forced) if forced else areas.get(entry.get("area"))
-        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area, "solo_ver": protected(eid, area, cls)}
+        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area,
+                    "solo_ver": protected(eid, area, cls, entry.get("plataforma"))}
     # El interruptor de una luz que ya sale como luz («Mostrar como luz» en HA), y las teles repetidas
     lights = {(v["estancia"], v["nombre"].lower()) for e, v in out.items() if _domain(e) == "light"}
     tvs: dict[tuple, list[str]] = {}
@@ -464,7 +469,8 @@ def parse_registry(raw: dict) -> dict:
     return {"areas": {a["area_id"]: a["name"] for a in raw.get("areas") or []},
             "dispositivos": {d["id"]: d.get("name_by_user") or d.get("name") for d in raw.get("dispositivos") or []},
             "entidades": {e["ei"]: {"area": e.get("ai") or devices.get(e.get("di")), "oculta": bool(e.get("hb")),
-                                    "ajuste": e.get("ec") is not None, "dispositivo": e.get("di")} for e in entries}}
+                                    "ajuste": e.get("ec") is not None, "dispositivo": e.get("di"),
+                                    "plataforma": e.get("pl")} for e in entries}}
 
 
 class Hogar:
@@ -692,7 +698,7 @@ class Hogar:
         areas, entry = self.registry.get("areas") or {}, (self.registry.get("entidades") or {}).get(eid) or {}
         area = c["estancias"].get(eid) or areas.get(entry.get("area"))
         return {"nombre": str(c["nombres"].get(eid) or clean_name(st)), "estancia": area,
-                "solo_ver": protected(eid, area, _attrs(st).get("device_class"))}
+                "solo_ver": protected(eid, area, _attrs(st).get("device_class"), entry.get("plataforma"))}
 
     def detail(self, eid: str) -> dict:
         """La ficha de cualquier entidad, con sus atributos (menos direcciones, claves y coordenadas)."""
