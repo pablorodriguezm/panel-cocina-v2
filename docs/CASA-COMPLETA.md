@@ -49,14 +49,30 @@ De dónde salen las cifras de Energía:
 - **Sesiones de calefacción:** calculadas con el historial de las válvulas (ayer y hoy). «Baja», «Media» y «Alta» es
   cuánto calor pide cada una.
 
+## Cámaras
+
+Sale sola cualquier cámara que esté en Home Assistant, con una foto cada 10 segundos.
+
+- **Netatmo (terraza):** por la integración de Netatmo.
+- **Eufy:** por [ha-eufy-sdk](https://github.com/mega-yfue/ha-eufy-sdk) (integración) y su
+  [puente](https://github.com/mega-yfue/ha-eufy-sdk-addon) (aplicación de HA), no oficiales, con una segunda cuenta de Eufy
+  que tiene la cámara compartida. Entra como la app de Eufy, sin quitarla de Apple Home. Graba en iCloud, y sus
+  interruptores y ajustes podrían cortarlo: por eso el panel no los maneja. Si deja de grabar, para el puente.
+- **Aqara G2H Pro:** no está en el panel. Graba en iCloud y no se ha encontrado cómo llevar su imagen a HA sin quitarla de
+  Apple Home.
+
 ## Qué se maneja y qué no
 
-- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS, Pi-hole, el cargador, los Bosch y las
-  actualizaciones. Lo comprueba el servidor.
+- **Solo ver:** cerraduras, alarma, todo lo de la estancia Garaje, los coches, el NAS, Pi-hole, el cargador, los Bosch, la
+  cámara Eufy con todos sus ajustes y las actualizaciones. Lo comprueba el servidor.
 - **Se maneja desde «Todo»:** automatizaciones (activar y ejecutar), scripts, botones (piden confirmación), ajustes
   numéricos y selectores de los demás aparatos.
 - **No sale en las estancias:** lo oculto en HA, los ajustes y diagnósticos, los interruptores de los Echo y los Sonos, los
-  de los Bosch, el cargador (lo lleva [CARGADOR.md](CARGADOR.md)), el Volvo, y los aires de Salón y H. Diego. Está en «Todo».
+  de los Bosch, el cargador (lo lleva [CARGADOR.md](CARGADOR.md)) y el pestillo del cable del Tesla. Está en «Todo».
+- **No sale en ningún sitio, ni en «Todo»:** lo que está en HA pero no es de esta casa: el Volvo y lo de Galicia (los
+  aires de Salón y H. Diego y la cámara del garaje). Con cada uno se va su aparato entero: sensores, ajustes y unidad
+  exterior. De los Daikin solo se queda `climate.daikinap69395_room_temperature`, y no sale ninguna cámara que se llame
+  «garaje» o esté en esa estancia. Para quitar algo más, su entidad en `casa_completa.fuera` de config.yaml.
 - **Repetidos:** una luz que también es interruptor sale una vez, como luz; una tele con varias entidades, la que esté en marcha.
 - La corriente del aire no se corta en marcha sin confirmarlo.
 - En las habitaciones de Netatmo solo salen «Programa» y «Boost»: Fuera y Antihielo valen para toda la casa y están en
@@ -64,8 +80,8 @@ De dónde salen las cifras de Energía:
 
 ## Ajustes en config.yaml (opcional)
 
-La sección `casa_completa` de `config/config.example.yaml`: `orden`, `estancias`, `nombres`, `favoritos`, `ocultar` y
-`solo_ver`. Las estancias salen de Home Assistant: lo mejor es asignarlas allí (se releen cada 10 minutos).
+La sección `casa_completa` de `config/config.example.yaml`: `orden`, `estancias`, `nombres`, `favoritos`, `ocultar`,
+`solo_ver` y `fuera`. Las estancias salen de Home Assistant: lo mejor es asignarlas allí (se releen cada 10 minutos).
 
 ## Cómo funciona
 

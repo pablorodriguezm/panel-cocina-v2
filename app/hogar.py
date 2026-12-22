@@ -41,13 +41,20 @@ JUNK = re.compile(
     r"_dnd$|do_not_disturb|no_molestar|repeat_switch|shuffle_switch|amazon_kids|ascending_alarm|bluetooth|indicador_led"
     r"|_habilitar_|crossfade|loudness|desagrupar|reproduccion_automatica|bloqueo_infantil|bloqueo_con_un_toque|overtemp"
     r"|_polling$|this_device|air_quality_monitor$|evse_|^switch\.(horno|lavadora|lavavajillas)_")
-# Lo que no va: los aires de Salón y H. Diego, el Volvo (el coche es solo el Tesla) y el pestillo del cable del Tesla,
-# que sale como una cerradura abierta cada vez que se enchufa
-NOT_USED = {"lock.tesla_model_y_charge_port_latch", "climate.salon_room_temperature", "climate.h_diego_room_temperature", "lock.volvo_ex30_cerradura"}
+# El pestillo del cable del Tesla no va en las estancias: sale como una cerradura abierta cada vez que se enchufa
+NOT_USED = {"lock.tesla_model_y_charge_port_latch"}
+# Lo que está en HA pero no es de esta casa: no sale en ningún sitio, ni en «Todo», y con cada uno se va su aparato entero
+# (ver `away`). Son el Volvo y lo de Galicia: los aires de Salón y H. Diego y la cámara del garaje.
+AWAY = {"climate.salon_room_temperature", "climate.h_diego_room_temperature"}
+AWAY_NAMES = re.compile(r"\.volvo_|_ex30_")
+AWAY_CAMERAS = re.compile(r"garaje|garage", re.I)
+HOUSE_AIR = "climate.daikinap69395_room_temperature"  # de los Daikin, solo este es de casa
 # De solo ver: los coches y lo que deja la casa sin red o sin copias si se apaga sin querer
 VIEW_ONLY = re.compile(r"\.tesla_|\.volvo_|^switch\.(nas|pi_hole)(_|$)")
 VIEW_ONLY_DOMAINS = {"lock", "alarm_control_panel", "camera", "sensor", "binary_sensor"}
 VIEW_ONLY_COVERS = {"garage", "gate", "door"}
+# La integración de la cámara Eufy: sus interruptores y ajustes podrían cortar lo que graba en iCloud
+VIEW_ONLY_PLATFORMS = {"eufy_sdk"}
 
 CONTROLS = {"light", "switch", "cover", "climate", "media_player", "scene", "lock", "alarm_control_panel", "camera"}
 SENSOR_CLASSES = {"temperature", "humidity", "carbon_dioxide", "pm25", "illuminance"}
@@ -74,7 +81,7 @@ def cfg() -> dict:
     """La sección «casa_completa» de config.yaml: todo opcional."""
     c = config.load().get("casa_completa") or {}
     strs = lambda k: [str(x) for x in c.get(k) or []]  # noqa: E731
-    return {"ocultar": set(strs("ocultar")), "solo_ver": set(strs("solo_ver")), "orden": strs("orden"),
+    return {"ocultar": set(strs("ocultar")), "solo_ver": set(strs("solo_ver")), "fuera": set(strs("fuera")), "orden": strs("orden"),
             "favoritos": strs("favoritos"), "nombres": c.get("nombres") or {}, "estancias": c.get("estancias") or {}}
 
 
@@ -113,10 +120,12 @@ def clean_name(st: dict, area: str | None = None) -> str:
     return name
 
 
-def protected(eid: str, area: str | None, device_class: str | None = None) -> bool:
-    """De solo ver, esté en las estancias o en «Todo»: cerraduras, alarma, garaje, coches, NAS, Pi-hole, cargador y Bosch."""
+def protected(eid: str, area: str | None, device_class: str | None = None, platform: str | None = None) -> bool:
+    """De solo ver, esté en las estancias o en «Todo»: cerraduras, alarma, garaje, coches, NAS, Pi-hole, cargador, Bosch
+    y la cámara Eufy."""
     domain = _domain(eid)
-    return (domain in VIEW_ONLY_DOMAINS or eid in cfg()["solo_ver"] or eid in NOT_USED or bool(VIEW_ONLY.search(eid) or MANAGED.search(eid))
+    return (domain in VIEW_ONLY_DOMAINS or platform in VIEW_ONLY_PLATFORMS or eid in cfg()["solo_ver"] or eid in NOT_USED
+            or bool(VIEW_ONLY.search(eid) or MANAGED.search(eid))
             or (domain == "cover" and device_class in VIEW_ONLY_COVERS) or house.room_key(area) == "garaje")
 
 
@@ -129,6 +138,36 @@ def _tv_key(name: str) -> str:
 def _tv_rank(st: dict) -> tuple:
     order = {"playing": 0, "paused": 1, "on": 2, "idle": 3, "standby": 4, "off": 5}
     return (order.get(st.get("state"), 9 if st.get("state") in OFFLINE else 6), -bin(_features(st)).count("1"), st["entity_id"])
+
+
+def away(states: dict[str, dict], registry: dict | None = None) -> set[str]:
+    """Las entidades que no son de esta casa, con todo lo de sus aparatos (sensores, interruptores, unidad exterior…)."""
+    reg, extra = registry or {}, cfg()["fuera"]
+    entries, parents, names, areas = (reg.get(k) or {} for k in ("entidades", "padres", "dispositivos", "areas"))
+
+    def chain(device: str | None) -> list[str]:
+        """El aparato y aquellos de los que cuelga, hasta el principal."""
+        out: list[str] = []
+        while device and device not in out:
+            out.append(device)
+            device = parents.get(device)
+        return out
+
+    home = chain((entries.get(HOUSE_AIR) or {}).get("dispositivo"))
+
+    def foreign(eid: str) -> bool:
+        entry = entries.get(eid) or {}
+        platform, device = entry.get("plataforma") or "", entry.get("dispositivo")
+        if eid in AWAY or eid in extra or AWAY_NAMES.search(eid) or platform.startswith("volvo"):
+            return True
+        if _domain(eid) == "camera":
+            words = (eid, _attrs(states[eid]).get("friendly_name"), names.get(device), areas.get(entry.get("area")))
+            return any(AWAY_CAMERAS.search(str(w)) for w in words if w)
+        return bool(home and device and platform.startswith("daikin") and chain(device)[-1] != home[-1])
+
+    out = {e for e in states if foreign(e)}
+    devices = {(entries.get(e) or {}).get("dispositivo") for e in out} - {None}
+    return out | {e for e in states if devices.intersection(chain((entries.get(e) or {}).get("dispositivo")))}
 
 
 def catalog(states: dict[str, dict], registry: dict | None = None, hidden=(), keep=()) -> dict[str, dict]:
@@ -152,7 +191,8 @@ def catalog(states: dict[str, dict], registry: dict | None = None, hidden=(), ke
             continue
         forced = c["estancias"].get(eid)
         area = str(forced) if forced else areas.get(entry.get("area"))
-        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area, "solo_ver": protected(eid, area, cls)}
+        out[eid] = {"nombre": str(c["nombres"].get(eid) or clean_name(st, area)), "estancia": area,
+                    "solo_ver": protected(eid, area, cls, entry.get("plataforma"))}
     # El interruptor de una luz que ya sale como luz («Mostrar como luz» en HA), y las teles repetidas
     lights = {(v["estancia"], v["nombre"].lower()) for e, v in out.items() if _domain(e) == "light"}
     tvs: dict[tuple, list[str]] = {}
@@ -463,8 +503,10 @@ def parse_registry(raw: dict) -> dict:
     entries = (raw.get("entidades") or {}).get("entities") or []
     return {"areas": {a["area_id"]: a["name"] for a in raw.get("areas") or []},
             "dispositivos": {d["id"]: d.get("name_by_user") or d.get("name") for d in raw.get("dispositivos") or []},
+            "padres": {d["id"]: up for d in raw.get("dispositivos") or [] if (up := d.get("via_device_id") or d.get("parent_device_id"))},
             "entidades": {e["ei"]: {"area": e.get("ai") or devices.get(e.get("di")), "oculta": bool(e.get("hb")),
-                                    "ajuste": e.get("ec") is not None, "dispositivo": e.get("di")} for e in entries}}
+                                    "ajuste": e.get("ec") is not None, "dispositivo": e.get("di"),
+                                    "plataforma": e.get("pl")} for e in entries}}
 
 
 class Hogar:
@@ -472,7 +514,8 @@ class Hogar:
         self.ha = ha
         self.store = store or Store()
         self.door = door or Door()
-        self.states: dict[str, dict] = {}
+        self.everywhere: dict[str, dict] = {}             # todo lo de HA, también lo que no es de esta casa
+        self.states: dict[str, dict] = {}                 # lo de esta casa: lo único que usa el resto
         self.registry: dict = {}
         self.connected = False
         self.error: str | None = None
@@ -572,24 +615,37 @@ class Hogar:
                                    "types": ["change", "mean"], "units": {"energy": "kWh", "power": "W"}})
 
     def load(self, states: list[dict]) -> None:
-        self.states = {st["entity_id"]: st for st in states}
+        self.everywhere = {st["entity_id"]: st for st in states}
+        self._sort_out()
         self.connected, self.error, self._catalog = True, None, None
         self._wake_all()
+
+    def _sort_out(self) -> None:
+        out = away(self.everywhere, self.registry)
+        self.states = {e: st for e, st in self.everywhere.items() if e not in out}
 
     def set_registry(self, registry: dict) -> None:
         if registry != self.registry:
             self.registry, self._catalog = registry, None
+            self._sort_out()
             self._wake_all()
 
     def changed(self, data: dict) -> None:
         eid, new = data.get("entity_id"), data.get("new_state")
         if not eid:
             return
-        old = self.states.get(eid)
+        known, old = eid in self.everywhere, self.states.get(eid)
         if new is None:
+            self.everywhere.pop(eid, None)
             self.states.pop(eid, None)
         else:
-            self.states[eid] = new
+            self.everywhere[eid] = new
+            if not known:
+                self._sort_out()
+            elif old is not None:
+                self.states[eid] = new
+        if old is None and eid not in self.states:
+            return  # no es de esta casa
         # Entidades nuevas o quitadas, o una tele repetida que se enciende: cambia lo que se enseña
         structural = (old is None) != (new is None) or (_domain(eid) == "media_player" and (old or {}).get("state") != (new or {}).get("state"))
         if structural:
@@ -668,10 +724,10 @@ class Hogar:
                                "entidades": sorted(rooms[n], key=lambda e: (not entities[e].get("grupo"), entities[e]["nombre"].lower()))}
                               for n in sorted(rooms, key=rank)],
                 "entidades": entities, "favoritos": favs,
-                "ocultos": [{"id": e, "nombre": names.get(e, e)} for e in self.store.hidden]}
+                "ocultos": [{"id": e, "nombre": names.get(e, e)} for e in self.store.hidden if e in self.states or e not in self.everywhere]}
 
     def everything(self) -> list[dict]:
-        """Todas las entidades de HA, sin dejar ninguna: las listas de «Todo» y «Más en esta estancia»."""
+        """Todas las entidades de HA, menos las que no son de esta casa (`away`): las listas de «Todo» y «Más en esta estancia»."""
         entries, devices, cat, out = self.registry.get("entidades") or {}, self.registry.get("dispositivos") or {}, self.catalog(), []
         for e, st in self.states.items():
             a, entry, meta = _attrs(st), entries.get(e) or {}, self.meta(e)
@@ -692,7 +748,7 @@ class Hogar:
         areas, entry = self.registry.get("areas") or {}, (self.registry.get("entidades") or {}).get(eid) or {}
         area = c["estancias"].get(eid) or areas.get(entry.get("area"))
         return {"nombre": str(c["nombres"].get(eid) or clean_name(st)), "estancia": area,
-                "solo_ver": protected(eid, area, _attrs(st).get("device_class"))}
+                "solo_ver": protected(eid, area, _attrs(st).get("device_class"), entry.get("plataforma"))}
 
     def detail(self, eid: str) -> dict:
         """La ficha de cualquier entidad, con sus atributos (menos direcciones, claves y coordenadas)."""
