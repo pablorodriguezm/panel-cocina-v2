@@ -2,6 +2,7 @@
 igual que el entorno de demo del repositorio original. Las fechas son relativas a hoy."""
 from __future__ import annotations
 
+import json
 import math
 from datetime import datetime, timedelta, timezone
 
@@ -331,3 +332,96 @@ async def bosch(b) -> None:
         "sensor.ho_temp": st("sensor.ho_temp", "180"),
         "sensor.ho_pre": st("sensor.ho_pre", "present"),
     })
+
+
+# ---------- Casa completa (/casa): una casa inventada con la forma de Home Assistant ----------
+
+HOGAR_CAMERA = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#8EC5FC"/>'
+                b'<rect y="230" width="640" height="130" fill="#7B9E6B"/><rect x="60" y="130" width="200" height="150" fill="#F0E3D2"/>'
+                b'<circle cx="540" cy="70" r="34" fill="#F5D67B"/></svg>')
+HOGAR_KEY = "demo-demo"
+
+
+def _hogar_rows():
+    """(estancia, entidad, nombre, estado, atributos)"""
+    white = {"supported_color_modes": ["color_temp"], "min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 6500}
+    color = {**white, "supported_color_modes": ["color_temp", "xy"]}
+    onoff = {"supported_color_modes": ["onoff"]}
+    clim = {"hvac_modes": ["auto", "heat"], "preset_modes": ["schedule", "away", "boost", "frost_guard"], "min_temp": 7,
+            "max_temp": 30, "target_temp_step": 0.5, "preset_mode": "schedule"}
+    media = {"supported_features": 1 | 4 | 16 | 32 | 128 | 256 | 16384}
+    temp, hum = {"device_class": "temperature", "unit_of_measurement": "°C"}, {"device_class": "humidity", "unit_of_measurement": "%"}
+    return [
+        ("Sala de estar", "light.sala", "Sala de estar", "on", {**color, "brightness": 160, "color_temp_kelvin": 2900, "rgb_color": [255, 190, 120], "is_hue_group": True}),
+        ("Sala de estar", "light.lampara", "Lámpara", "on", {**color, "brightness": 128, "rgb_color": [255, 170, 90]}),
+        ("Sala de estar", "light.libro", "Libro", "off", color),
+        ("Sala de estar", "light.mesa", "Mesa", "off", color),
+        ("Sala de estar", "scene.sala_relax", "Sala de estar Relax", "unknown", {}),
+        ("Sala de estar", "scene.sala_lectura", "Sala de estar Lectura", "unknown", {}),
+        ("Sala de estar", "scene.sala_noche", "Sala de estar Luz nocturna", "unknown", {}),
+        ("Sala de estar", "climate.sala", "Sala de estar", "auto", {**clim, "current_temperature": 21.4, "temperature": 21, "hvac_action": "heating"}),
+        ("Sala de estar", "media_player.sonos", "Sonos Salón", "playing", {**media, "media_title": "Purple Rain", "media_artist": "Prince", "volume_level": 0.3}),
+        ("Sala de estar", "media_player.tele", "Tele del salón", "off", {"supported_features": 128 | 256 | 2048, "source_list": ["TV", "HDMI 1"]}),
+        ("Sala de estar", "switch.ventilador", "Ventilador", "off", {}),
+        ("Sala de estar", "sensor.sala_t", "Temperatura", "21.4", temp), ("Sala de estar", "sensor.sala_h", "Humedad", "48", hum),
+        ("Cocina", "light.cocina", "Luz Cocina", "on", {**white, "brightness": 255, "color_temp_kelvin": 4000}),
+        ("Cocina", "cover.estor", "Estor", "open", {"supported_features": 15, "current_position": 60, "device_class": "shade"}),
+        ("Cocina", "media_player.echo", "Echo Dot Cocina", "idle", media), ("Cocina", "sensor.cocina_t", "Temperatura", "20.9", temp),
+        ("Dormitorio", "light.armario", "Luz Armario", "off", onoff),
+        ("Dormitorio", "climate.dormitorio", "Dormitorio", "auto", {**clim, "current_temperature": 19.8, "temperature": 19, "hvac_action": "idle"}),
+        ("Dormitorio", "sensor.dorm_t", "Temperatura", "19.8", temp), ("Dormitorio", "sensor.dorm_c", "CO₂", "612", {"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"}),
+        ("Baño", "light.bano", "Luz Baño", "off", onoff), ("Baño", "binary_sensor.bano", "Presencia", "off", {"device_class": "occupancy"}),
+        ("Entrada", "light.entrada", "Luz Entrada", "off", onoff), ("Entrada", "lock.puerta", "Puerta de casa", "locked", {}),
+        ("Entrada", "switch.encendido_aire_acondicionado_switch_0", "Encender aire", "on", {}),
+        ("Entrada", "climate.daikin", "Daikin", "off", {"hvac_modes": ["off", "heat", "cool", "heat_cool"], "min_temp": 16, "max_temp": 30, "current_temperature": 21, "temperature": 23, "target_temp_step": 1}),
+        ("Terraza", "camera.exterior", "Cámara exterior", "idle", {}), ("Terraza", "light.terraza", "Terraza TV", "off", onoff),
+        ("Terraza", "sensor.terraza_t", "Temperatura", "9.6", temp),
+        ("Garaje", "lock.tesla_puertas", "Puertas del Tesla", "locked", {}), ("Garaje", "cover.tesla_maletero", "Maletero", "closed", {}),
+        (None, "automation.luces_noche", "Luces al anochecer", "on", {}), (None, "sensor.luz_pvpc", "Precio de la luz", "0.142", {"unit_of_measurement": "€/kWh"}),
+    ]
+
+
+def hogar_load(h) -> None:
+    stamp = datetime.now(timezone.utc).isoformat()
+    rows = _hogar_rows()
+    h.set_registry({"areas": {r[0]: r[0] for r in rows if r[0]},
+                    "entidades": {r[1]: {"area": r[0], "oculta": False, "ajuste": False} for r in rows}})
+    h.load([{"entity_id": e, "state": s, "attributes": {"friendly_name": n, **a}, "last_changed": stamp} for _, e, n, s, a in rows])
+
+
+def hogar_command(h, domain: str, service: str, data: dict) -> None:
+    """Las órdenes cambian la casa inventada, para probar la interfaz."""
+    ids = data["entity_id"] if isinstance(data["entity_id"], list) else [data["entity_id"]]
+    for e in ids:
+        st = json.loads(json.dumps(h.states[e]))
+        a = st["attributes"]
+        if service in ("turn_on", "turn_off"):
+            st["state"] = "on" if service == "turn_on" else "off"
+            if domain == "light" and service == "turn_on" and a["supported_color_modes"] != ["onoff"]:
+                a["brightness"] = round(data["brightness_pct"] * 2.55) if "brightness_pct" in data else a.get("brightness", 200)
+                a.update({k: data[k] for k in ("color_temp_kelvin", "rgb_color") if k in data})
+        elif domain == "cover":
+            pos = {"open_cover": 100, "close_cover": 0}.get(service, data.get("position", a.get("current_position")))
+            a["current_position"], st["state"] = pos, "open" if pos else "closed"
+        elif service == "set_temperature":
+            a["temperature"] = data["temperature"]
+        elif service == "set_hvac_mode":
+            st["state"] = data["hvac_mode"]
+        elif service == "set_preset_mode":
+            a["preset_mode"] = data["preset_mode"]
+        elif service == "media_play_pause":
+            st["state"] = "paused" if st["state"] == "playing" else "playing"
+        elif service == "volume_set":
+            a["volume_level"] = data["volume_level"]
+        elif service == "select_source":
+            a["source"] = data["source"]
+        h.changed({"entity_id": e, "new_state": st})
+
+
+def hogar_history(st: dict, start: datetime, end: datetime) -> list[dict]:
+    try:
+        base = float(st["state"])
+    except ValueError:
+        return [{"state": st["state"], "last_changed": start.isoformat()}]
+    return [{"state": str(round(base * (1 + 0.06 * math.sin(i / 48 * math.pi)), 2)), "last_changed": (start + timedelta(minutes=15 * i)).isoformat()}
+            for i in range(96)]

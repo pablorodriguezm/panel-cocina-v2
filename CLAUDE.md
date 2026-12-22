@@ -34,10 +34,17 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   hay 25 horas (dos «02:00»). En la interfaz, el precio de ahora tiene que verse antes que la media.
 - **Casa** (app/house.py): calefacción Netatmo (termostato de la caldera y válvulas: una tarjeta por habitación con la
   gráfica de hoy, consigna, «vs. ayer», Pausa y Boost), aire Daikin, temperaturas de las estancias (rango de 24 h en
-  una escala común) y la música del Echo Dot de la cocina (`docs/HOME-ASSISTANT.md`). Es lo único que da órdenes a Home Assistant (además de los
+  una escala común) y la música del Echo Dot de la cocina (`docs/HOME-ASSISTANT.md`). Es lo único del panel de cocina que da órdenes a Home Assistant (además de los
   anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml (y a las válvulas Netatmo que descubre `valvulas: auto`), con consigna acotada, modos y presets permitidos (Pausa = modo off de la válvula),
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
+- **Casa completa** (app/hogar.py, app/hogar_api.py, web/casa.*, `docs/CASA-COMPLETA.md`): segunda versión del panel en
+  `/casa`, para el iPhone, con todo HA por estancias (descubiertas por el websocket de HA, con los cambios al momento por
+  SSE). Con clave por persona (`CASA_CLAVE_PABLO` y `CASA_CLAVE_RIM`; sin ellas no se abre); la tablet sigue sin clave.
+  Es la excepción a «solo las entidades de config.yaml»: manda sobre luces, enchufes, persianas, clima, música y escenas
+  que descubre `catalog`, validadas en `command`. Cerraduras, alarma, garaje, coches, NAS y Pi-hole: solo ver. El cargador
+  y los Bosch no salen (los llevan sus módulos); todo lo demás se consulta en «Todo». Favoritos por persona; ocultos,
+  comunes.
 - **Usuarios:** pantalla de bloqueo con avatar de Pablo y de Rim, **sin PIN**. Lo común igual para los dos;
   lo personal (de momento el trayecto al trabajo, cada uno a un destino distinto) según quién entra.
 - **Menú semanal** (app/menu.py, `docs/MENU.md`): por defecto, los dos planes nutricionales de Pablo
@@ -153,7 +160,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY`, `CASA_CLAVE_PABLO`, `CASA_CLAVE_RIM` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.

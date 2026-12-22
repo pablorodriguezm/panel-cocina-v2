@@ -221,6 +221,16 @@ bosch:
   anunciar_precalentado: true   # el Echo dice «El horno ya está a 180 grados»
   terminado_dura_h: 4           # el chip «ha terminado», como mucho estas horas (se quita antes al abrir la puerta)
 
+# La casa completa en /casa (docs/CASA-COMPLETA.md). Opcional: descubre sola las estancias y los dispositivos. Las
+# claves de entrada, en CASA_CLAVE_PABLO y CASA_CLAVE_RIM (Portainer).
+# casa_completa:
+#   orden: [Sala de estar, Cocina]                # estas estancias, primero
+#   estancias: {climate.daikin: Sala de estar}    # para lo que no tiene estancia en HA
+#   nombres: {light.adeo_zbek_30: Techo}
+#   favoritos: [light.sala_de_estar, cover.estore] # la portada de quien aún no ha elegido la suya
+#   ocultar: []
+#   solo_ver: []                                  # se ven, pero no se manejan
+
 pantalla:
   # Vuelve a la pantalla de bloqueo tras estos segundos sin tocar.
   volver_al_bloqueo_s: 120

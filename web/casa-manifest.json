@@ -1,0 +1,15 @@
+{
+  "name": "Casa",
+  "short_name": "Casa",
+  "lang": "es",
+  "id": "/casa",
+  "start_url": "/casa",
+  "scope": "/casa",
+  "display": "standalone",
+  "background_color": "#F7EEE2",
+  "theme_color": "#F7EEE2",
+  "icons": [
+    {"src": "/casa-icono-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "/casa-icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
