@@ -32,7 +32,7 @@ Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 | 14 | Avisos al momento (SSE) | 3 | M | — |
 | 15 | Toque o desplazamiento en la tablet | 3 | S | — |
 | 16 | Presupuesto de avisos y silencio nocturno | 3 | S | — |
-| — | Tachar la compra desde la tablet | — | M | **Ya pendiente y sin decidir** |
+| — | Tachar la compra desde la tablet (hecha, `docs/RECORDATORIOS.md`) | — | M | — |
 
 ---
 

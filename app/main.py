@@ -6,7 +6,8 @@ POST /api/ahora/visto     → «Ya lo he visto» de un chip de «Ahora importa»
 GET  /api/wifi            → QR de la wifi de invitados (docs/WIFI.md); 404 si no está configurada
 GET  /api/wifi/invitados  → quién espera en el portal de UniFi; POST /api/wifi/invitados/{id}/autorizar lo deja entrar
 POST /api/recordatorios   → el Atajo del iPhone envía las listas de Recordatorios (cabecera X-Panel-Token)
-POST /api/recordatorios/recoger → el Atajo recoge lo pasado a la compra desde el panel (cabecera X-Panel-Token)
+POST /api/recordatorios/recoger → el Atajo recoge lo pasado a la compra y lo marcado como comprado (X-Panel-Token)
+POST /api/recordatorios/marcar  → la tablet marca (o desmarca) algo de la compra como comprado
 GET  /api/menu?semana=0   → menú de la semana (0 esta, 1 la siguiente) y sus ingredientes
 GET  /api/tv              → canales de la pestaña TV
 GET  /api/tv/hls?u=…&s=…  → intermediario de vídeo: solo direcciones firmadas por el panel (?k=… si llevan la clave IPTV)
@@ -81,6 +82,7 @@ async def lifespan(_: FastAPI):
     state["extra"] = demo if DEMO else calendarios.Extra(client)
     state["reminders"] = reminders.Store()
     state["menu"] = menu.Store()
+    state["marks"] = reminders.Marks()
     state["backups"] = copias.Store()
     state["notes"] = notas.Store()
     state["tv"] = tv.TV(client)
@@ -239,8 +241,10 @@ async def users():
 
 
 def _lists() -> list[dict]:
-    """Las listas de Recordatorios, con lo pasado a la compra desde el panel que aún no ha vuelto del iPhone."""
-    return state["menu"].merge_into(state["reminders"].view(config.reminder_lists()))
+    """Las listas de Recordatorios, con lo pasado a la compra desde el panel que aún no ha vuelto del iPhone y lo
+    marcado como comprado en la tablet que el Atajo aún no ha completado."""
+    lists = state["menu"].merge_into(state["reminders"].view(config.reminder_lists()))
+    return state["marks"].apply(lists, menu.shopping_list_name())
 
 
 def _check_token(given: str | None) -> None:
@@ -435,6 +439,7 @@ async def health():
     out["recordatorios"] = {l["nombre"]: {"elementos": len(l["items"]), "updated": l["updated"]}
                             for l in state["reminders"].view(config.reminder_lists())}
     out["menu_a_la_compra"] = state["menu"].status()
+    out["compra_marcados"] = state["marks"].status()
     out["calendarios_extra"] = (await state["extra"].get())["fuentes"]
     gas_warning = calefaccion.stale_gas_price(datetime.now(config.zone()).date())
     out["precio_gas"] = {"ok": gas_warning is None, "error": gas_warning}
@@ -472,7 +477,9 @@ async def push_reminders(request: Request, x_panel_token: str | None = Header(de
         raise HTTPException(400, str(e))
     if menu.shopping_list_name() in updated:
         [shop] = state["reminders"].view([menu.shopping_list_name()])
-        state["menu"].shopping_list_arrived([i["titulo"] for i in shop["items"]])
+        titles = [i["titulo"] for i in shop["items"]]
+        state["menu"].shopping_list_arrived(titles)
+        state["marks"].list_arrived(titles)
     unknown = [n for n in updated if n not in config.reminder_lists()]
     return {"ok": True, "actualizadas": updated,
             "aviso": f"Listas que el panel no enseña (añádelas en config.yaml): {', '.join(unknown)}" if unknown else None}
@@ -694,10 +701,29 @@ async def backup_done(x_panel_token: str | None = Header(default=None)):
 
 @app.post("/api/recordatorios/recoger")
 async def collect_pending(x_panel_token: str | None = Header(default=None)):
-    """Para el Atajo: lo que hay que añadir a Recordatorios antes de enviar la lista."""
+    """Para el Atajo: lo que hay que añadir a Recordatorios («items») y lo que hay que completar («completar»)
+    antes de enviar la lista."""
     _check_token(x_panel_token)
-    items = state["menu"].collect()
-    return {"lista": menu.shopping_list_name(), "items": items, "texto": "\n".join(items)}
+    items, done = state["menu"].collect(), state["marks"].collect()
+    return {"lista": menu.shopping_list_name(), "items": items, "texto": "\n".join(items),
+            "completar": done, "texto_completar": "\n".join(done)}
+
+
+@app.post("/api/recordatorios/marcar")
+async def mark_bought(body: dict):
+    """{"titulo": "Leche"}: marca como comprado (o desmarca) algo de la lista de la compra. Se queda tachado hasta
+    que el Atajo lo completa en Recordatorios. Lo pasado desde el menú que el Atajo aún no ha recogido se quita sin más."""
+    title = str(body.get("titulo") or "").strip()
+    name = menu.shopping_list_name()
+    [shop] = [l for l in _lists() if l["nombre"] == name] or [{"items": []}]
+    item = next((i for i in shop["items"] if menu.norm(i["titulo"]) == menu.norm(title)), None)
+    if item is None:
+        raise HTTPException(404, "Eso no está en la lista de la compra")
+    dropped = state["menu"].drop(item["titulo"]) if item.get("panel") else None
+    # Si el Atajo ya lo había recogido, puede estar en Recordatorios: también hay que completarlo allí
+    if dropped is None or dropped["entregado"]:
+        state["marks"].toggle(item["titulo"])
+    return {"ok": True, "recordatorios": {"data": _lists(), "stale": False, "error": None}}
 
 
 def _week(semana) -> date:
@@ -710,7 +736,7 @@ def _week(semana) -> date:
 
 def _menu_view(week) -> dict:
     name = menu.shopping_list_name()
-    titles = [i["titulo"] for l in _lists() if l["nombre"] == name for i in l["items"]]
+    titles = [i["titulo"] for l in _lists() if l["nombre"] == name for i in l["items"] if not i.get("marcado")]
     return menu.week_view(week, state["menu"], titles)
 
 
@@ -729,7 +755,10 @@ async def menu_to_shopping(request: Request):
     item = next((i for s in menu.shopping(state["menu"].plan(week)) for i in s["items"] if i["clave"] == clave), None)
     if item is None:
         raise HTTPException(404, "Ese ingrediente no está en el menú de esa semana")
-    state["menu"].toggle(week.isoformat(), item)
+    # Si estaba tachado y vuelve a hacer falta, se destacha; si aún sigue en Recordatorios, no hay que añadirlo otra vez
+    moved = clave in state["menu"].moved(week.isoformat())
+    if moved or not state["marks"].forget(item["nombre"]):
+        state["menu"].toggle(week.isoformat(), item)
     return _menu_view(week)
 
 
