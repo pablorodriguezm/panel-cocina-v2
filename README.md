@@ -15,7 +15,7 @@ Panel familiar para una tablet en la cocina: la hora y el tiempo, el calendario 
 | **TV** | Canales en abierto, tu lista IPTV y tus podcasts de Overcast, que siguen sonando al cambiar de vista ([TV](docs/TV.md), [PODCASTS](docs/PODCASTS.md)) |
 | **Tiempo** | La curva de temperaturas por horas y los próximos días |
 | **Casa** | Calefacción por habitaciones, aire acondicionado, temperaturas, música y el QR de la wifi de invitados ([HOME-ASSISTANT](docs/HOME-ASSISTANT.md), [WIFI](docs/WIFI.md)) |
-| **Energía** | Precio de la luz hora a hora (PVPC), mejores horas, si sale más barato calentar con gas o con aire, coche y trayectos ([CALEFACCION](docs/CALEFACCION.md), [CARGADOR](docs/CARGADOR.md)) |
+| **Energía** | Precio de la luz hora a hora (PVPC), mejores horas, previsión de los próximos días, si sale más barato calentar con gas o con aire, coche y trayectos ([PREVISION](docs/PREVISION.md), [CALEFACCION](docs/CALEFACCION.md), [CARGADOR](docs/CARGADOR.md)) |
 | **Consumo** | Lo que gasta la casa ahora y por aparato, el contador y el gas ([DATADIS](docs/DATADIS.md), [GAS](docs/GAS.md), [SHELLY](docs/SHELLY.md)) |
 | **Tareas** | Las listas de Recordatorios, los ingredientes del menú y un tablón de notas ([RECORDATORIOS](docs/RECORDATORIOS.md), [MENU](docs/MENU.md), [NOTAS](docs/NOTAS.md)) |
 

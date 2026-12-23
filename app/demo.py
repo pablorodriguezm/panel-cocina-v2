@@ -27,6 +27,27 @@ async def prices() -> list[energy.HourPrice]:
     return out
 
 
+def outlook(target, today_prices: list[energy.HourPrice]) -> None:
+    """Tres meses de precios inventados que bajan con el viento, el sol y el fin de semana, para que la previsión se
+    calcule de verdad. El mayorista de mañana solo desde las 14:00, como el de verdad."""
+    now = _now()
+    today = now.date()
+    wind = lambda d: 0.35 + 0.25 * math.sin(d.toordinal() * 0.9) + 0.1 * math.sin(d.toordinal() * 2.3)  # noqa: E731
+    target.weather = {d: (wind(d), 150 + 40 * math.sin(d.toordinal() * 0.5))
+                      for d in (today + timedelta(days=i) for i in range(-90, 8))}
+    shape = {p.time.hour: p.eur_kwh for p in today_prices if p.time.date() == today}
+    level = lambda d: 1.75 - 2 * wind(d) - (0.25 if d.weekday() >= 5 else 0)  # noqa: E731
+    for i in range(-90, 2):
+        d = today + timedelta(days=i)
+        hours = {datetime.combine(d, datetime.min.time()) + timedelta(hours=h): max(0.01, v * (level(d) if i else 1.0))
+                 for h, v in shape.items()}
+        if i <= 0:
+            target.store.add("pvpc", hours)
+        if i <= 0 or now.hour >= 14:
+            target.store.add("spot", {t: max(0.0, v - 0.03) for t, v in hours.items()})
+    target.store.add("pvpc", {p.time: p.eur_kwh for p in today_prices})
+
+
 def outdoor_states(ids: list[str]) -> list[tuple[str, dict]]:
     """Sensores exteriores de ejemplo: la terraza, al sol, marca de más (se descarta); el Daikin, casi como Internet."""
     now = _now()
