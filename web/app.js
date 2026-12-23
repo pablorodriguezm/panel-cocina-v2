@@ -1697,6 +1697,36 @@ function renderEnergy() {
   $("best").querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => chargerMode(b.dataset.ev)));
 }
 
+// Los próximos días: el precio de las horas más baratas de cada uno y si compensa esperar (app/prevision.py)
+function renderNextDays() {
+  const d = state.home?.luz_dias;
+  $("next-days").hidden = !d;
+  if (!d) return;
+  const now = new Date();
+  const cents = (v) => v.toLocaleString(ES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const day = (f) => new Date(f + "T12:00");
+  const vals = d.dias.map((x) => x.eur_kwh);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const bars = d.dias.map((x) => {
+    const guess = x.tipo !== "publicado";
+    return `<div class="nd${x.eur_kwh === min ? " best" : ""}"><span class="v">${guess ? "~" : ""}${cents(x.eur_kwh)}</span>
+      <div class="b${guess ? " guess" : ""}" style="height:${Math.round(12 + 58 * (max > 0 ? x.eur_kwh / max : 0))}px;--c:${priceColor(x.eur_kwh, min, max)}"></div>
+      <b>${dayKey(day(x.fecha)) === dayKey(now) ? "Hoy" : wdShort(day(x.fecha))}</b><small>${day(x.fecha).getDate()}</small></div>`;
+  }).join("");
+  const c = d.consejo;
+  const when = (f) => f === dayKey(now) ? "hoy" : f === dayKey(addDays(now, 1)) ? "mañana" : `el ${day(f).toLocaleDateString(ES, { weekday: "long" })}`;
+  const saving = c.ahorro_coche ? `El coche, unos ${cents(c.ahorro_coche)} € menos` : `Unos ${Math.round(c.ahorro * 100)} céntimos menos por kWh`;
+  const forecast = d.dias.some((x) => x.tipo === "prevision");
+  const text = c.esperar ? `<b>Mejor esperar: ${when(c.fecha)}</b><span class="cost">${saving} que ${when(c.frente)}</span>`
+    : forecast ? `<b>No compensa esperar</b><span class="cost">Ningún día sale claramente más barato</span>`
+      : `<b>Sin previsión todavía</b><span class="cost">Solo los días con precio</span>`;
+  const error = d.error != null ? ` Suele fallar unos ${(d.error * 100).toLocaleString(ES, { maximumFractionDigits: 1 })} céntimos.` : "";
+  $("next-days").innerHTML = head("🔮", "Próximos días", "#8E5BC8")
+    + `<div class="rec nd-tip"><span class="e">${c.esperar ? "⏳" : "🚗"}</span><div class="t">${text}</div></div>
+    <div class="nds">${bars}</div>
+    <p class="note rec-note">€/kWh de las ${d.horas} horas más baratas de cada día. Rayado y con ~, previsión.${error}</p>`;
+}
+
 // El cargador V2C: el panel lo pausa fuera del tramo del coche y lo reanuda al empezar (app/cargador.py)
 function chargerLine() {
   const c = state.home?.cargador;
@@ -2694,7 +2724,7 @@ function render() {
     case "calendario": renderCalendar(); break;
     case "tiempo": renderWeatherFull(); break;
     case "casa": renderHouse(); break;
-    case "energia": renderEnergy(); renderHeatCost(); renderCar(); renderTrips(); break;
+    case "energia": renderEnergy(); renderNextDays(); renderHeatCost(); renderCar(); renderTrips(); break;
     case "consumo": renderConsumption(); break;
     case "tareas": renderLists(); renderMenuList(); renderNotes(); break;
     case "tv": if (!state.tv.current) renderTV(); break;

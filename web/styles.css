@@ -313,6 +313,15 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .rec .p { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
 .rec.ok .p { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
 .rec.bad .p { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
+/* Próximos días: una barra por día; rayada, si es previsión */
+.nds { display: flex; gap: 6px; align-items: flex-end; margin-top: 10px; }
+.nd { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; font-variant-numeric: tabular-nums; }
+.nd .v { font-size: 12px; color: var(--ink-soft); margin-bottom: 3px; }
+.nd .b { width: 100%; border-radius: 7px; background: var(--c); }
+.nd .b.guess { background: repeating-linear-gradient(45deg, var(--c) 0 5px, color-mix(in srgb, var(--c) 55%, var(--card)) 5px 10px); }
+.nd b { font-size: 13px; font-weight: 600; margin-top: 5px; }
+.nd small { font-size: 12px; color: var(--ink-soft); }
+.nd.best .v, .nd.best b { color: var(--green); font-weight: 700; }
 .rec.charger { padding-top: 8px; border-top: 1px solid var(--line); }
 .rec .t .cost.err { color: var(--red); }
 .ev-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
