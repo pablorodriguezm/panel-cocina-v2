@@ -319,6 +319,14 @@ class Store:
         self._save()
         return True
 
+    def drop(self, title: str) -> dict | None:
+        """Quita de lo pasado a la compra lo que se ha marcado como comprado en la tablet. Devuelve lo quitado."""
+        p = next((p for p in self.pending if norm(p["titulo"]) == norm(title)), None)
+        if p is not None:
+            self.pending.remove(p)
+            self._save()
+        return p
+
     def moved(self, week: str) -> set[str]:
         return {p["clave"] for p in self.pending if p["semana"] == week}
 
