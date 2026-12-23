@@ -32,7 +32,7 @@ Hace falta estar en la wifi de casa o en la VPN. No la publiques en Internet.
 
 Según el ancho de la ventana (también con la pantalla partida del iPad):
 
-![En el ordenador, el iPad tumbado y el iPad vertical](capturas/casa-completa-pantallas.png)
+![En el ordenador y en el iPad vertical](capturas/casa-completa-pantallas.png)
 
 | Ancho | Dónde | Cómo se reparte |
 | --- | --- | --- |

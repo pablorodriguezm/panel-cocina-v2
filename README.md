@@ -1,94 +1,126 @@
 # Panel de cocina 🏠
 
-Panel para la tablet de la cocina (Redmi Pad Pro): hora y tiempo, calendario compartido, lista de la compra, precio de la luz con las mejores horas para cargar el coche y poner el lavavajillas, el Tesla y el trayecto al trabajo de cada uno.
+Panel familiar para una tablet en la cocina: la hora y el tiempo, el calendario compartido, la lista de la compra, el menú de la semana, la calefacción, el coche eléctrico y las mejores horas para gastar luz. Es una web servida por **un contenedor Docker en casa**; la tablet solo la abre en modo quiosco.
 
-Corre como **un contenedor Docker en ZimaOS**. La tablet solo abre una web en modo quiosco. El calendario y las listas se siguen gestionando en **Calendario y Recordatorios de Apple**: el panel solo los enseña. Home Assistant hace de pegamento con el calendario, el coche y los trayectos, y los Recordatorios los envía un Atajo del iPhone, porque Apple no deja leerlos desde un servidor. La tablet nunca habla con Home Assistant: solo con este servicio.
+<p align="center"><img src="docs/capturas/hoy.png" width="90%" alt="Vista Hoy: hora, tiempo, próxima cita, avisos, semana con el menú y resúmenes"></p>
 
-Diseño y lógica basados en [eusonlito/Planify-Dashboard](https://github.com/eusonlito/Planify-Dashboard) y en su evolución [leontdi/marco-familiar-dashboard](https://github.com/leontdi/marco-familiar-dashboard). Ver [docs/DECISIONES.md](docs/DECISIONES.md) para saber qué se ha tomado de cada uno y por qué esto es una web y no una app Android.
+<p align="center"><sub>Todas las capturas usan el modo de demostración: personas, citas y consumos son inventados.</sub></p>
 
-<p align="center"><img src="docs/capturas/hoy.png" width="90%" alt="Vista principal con datos de demostración"></p>
+## Qué hace
+
+| Vista | Qué enseña |
+|---|---|
+| **Hoy** | Hora y tiempo, lo próximo con cuenta atrás, los siete días siguientes y los resúmenes de trayecto, compra, luz y coche. **«Ahora importa»** avisa solo cuando toca: la lavadora ha terminado, el horno ya está caliente, va a llover… ([AHORA](docs/AHORA.md), [BOSCH](docs/BOSCH.md)) |
+| **Calendario** | Esta semana y la siguiente, con el tiempo, el menú, los festivos, la Fórmula 1 y los partidos de tus equipos ([CALENDARIOS](docs/CALENDARIOS.md)) |
+| **TV** | Canales en abierto, tu lista IPTV y tus podcasts de Overcast, que siguen sonando al cambiar de vista ([TV](docs/TV.md), [PODCASTS](docs/PODCASTS.md)) |
+| **Tiempo** | La curva de temperaturas por horas y los próximos días |
+| **Casa** | Calefacción por habitaciones, aire acondicionado, temperaturas, música y el QR de la wifi de invitados ([HOME-ASSISTANT](docs/HOME-ASSISTANT.md), [WIFI](docs/WIFI.md)) |
+| **Energía** | Precio de la luz hora a hora (PVPC), mejores horas, previsión de los próximos días, si sale más barato calentar con gas o con aire, coche y trayectos ([PREVISION](docs/PREVISION.md), [CALEFACCION](docs/CALEFACCION.md), [CARGADOR](docs/CARGADOR.md)) |
+| **Consumo** | Lo que gasta la casa ahora y por aparato, el contador y el gas ([DATADIS](docs/DATADIS.md), [GAS](docs/GAS.md), [SHELLY](docs/SHELLY.md)) |
+| **Tareas** | Las listas de Recordatorios, los ingredientes del menú y un tablón de notas ([RECORDATORIOS](docs/RECORDATORIOS.md), [MENU](docs/MENU.md), [NOTAS](docs/NOTAS.md)) |
+
+En cualquier vista, el botón ⏲️ pone temporizadores, y el panel avisa si la placa o el horno se quedan encendidos ([COCINA](docs/COCINA.md)).
+
+**Mejores horas** busca el tramo seguido más barato que queda hoy o mañana para cargar el coche y poner el lavavajillas o la lavadora. Con un cargador V2C Trydan, además, pausa la carga fuera de ese tramo y la reanuda al empezar.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/capturas/calendario.png" alt="Calendario de dos semanas con el menú"><br><sub>Calendario</sub></td>
+    <td width="50%"><img src="docs/capturas/casa.png" alt="Calefacción, aire, temperaturas, wifi de invitados y música"><br><sub>Casa</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/capturas/energia.png" alt="Precio de la luz, mejores horas, gas o aire y coche"><br><sub>Energía</sub></td>
+    <td><img src="docs/capturas/consumo.png" alt="Consumo de ahora, gas, contador y aparatos"><br><sub>Consumo</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/capturas/tareas.png" alt="Tareas, notas, ingredientes del menú y compra"><br><sub>Tareas</sub></td>
+    <td><img src="docs/capturas/tiempo.png" alt="Temperatura por horas y próximos días"><br><sub>Tiempo</sub></td>
+  </tr>
+</table>
+
+### Pantalla de bloqueo
+
+El cielo cambia de color con la hora. Tocar un avatar abre el panel, sin PIN, y vuelve solo al bloqueo tras un rato sin tocar. Por la noche pasa a un reloj tenue, y si el servidor se reinicia sigue dando la hora hasta que vuelve ([TABLET](docs/TABLET.md)).
+
+<p align="center"><img src="docs/capturas/bloqueo.png" width="70%" alt="Pantalla de bloqueo con el reloj, el tiempo, los avisos y los avatares"></p>
+
+### Casa completa
+
+En `/casa`, con una clave por persona, todo Home Assistant ordenado por estancias para el móvil, la tablet y el ordenador ([CASA-COMPLETA](docs/CASA-COMPLETA.md)).
+
+<p align="center"><img src="docs/capturas/casa-completa.png" alt="Casa completa en el móvil: inicio, estancia, clima, energía, seguridad y todo"></p>
 
 ## Cómo funciona
 
 ```
- Calendario de Apple «RIM Y PABLO» ─► HA: CalDAV ────────┐
- Tesla ─► HA: integración del coche ──────────────────────┤
- Trayectos ─► HA: Waze Travel Time (uno por persona) ─────┼─► panel-cocina (Docker, ZimaOS) ─► Redmi Pad Pro
- Recordatorios «Compra», «Casa» ─► Atajo del iPhone ──────┘      │                          (Fully Kiosk)
-                                                                 ├─ Red Eléctrica: PVPC (sin clave)
-                                                                 └─ Open-Meteo: tiempo (sin clave)
+ Calendario de iCloud ─► Home Assistant (CalDAV) ─────┐
+ Coche, trayectos, clima, música ─► Home Assistant ───┤
+ Recordatorios de Apple ─► Atajo del iPhone ──────────┼─► panel-cocina (Docker) ─► tablet (Fully Kiosk)
+ Precio de la luz ─► Red Eléctrica ───────────────────┤                         └► móvil y ordenador
+ Tiempo ─► Open-Meteo ────────────────────────────────┘
 ```
 
-**Pantalla de bloqueo:** el cielo cambia de color con la hora del día, con el reloj, la fecha, el tiempo, el precio de la luz de ahora, lo que importa ahora (abajo), lo que suena en el Echo de la cocina (arriba a la derecha, solo mientras suena) y los avatares. Tocar un avatar abre el panel. No hay PIN. De noche, tras un rato sin tocar, pasa a un **reloj nocturno** tenue con el brillo bajo que se despierta con un toque o con el movimiento, y apaga la pantalla si no hay nadie ([docs/TABLET.md](docs/TABLET.md)). Si el servidor no contesta (ZimaOS reiniciando), el bloqueo sigue con la hora y «Conectando…» y entra solo cuando vuelve.
-
-**Panel:** como el marco original, una barra a la derecha con una vista por sección. **Hoy**: hora y tiempo, lo próximo con cuenta atrás, **«Ahora importa»** (chips que solo salen cuando tocan: el lavavajillas termina a las 14:35 o ha terminado, el horno ya está a 180° (Bosch por Home Connect, [docs/BOSCH.md](docs/BOSCH.md)), empieza la luz barata, va a llover, el Tesla tiene poca batería y no está enchufado; [docs/AHORA.md](docs/AHORA.md)), los siete días siguientes y los resúmenes de trayecto, compra, luz y coche, más **«Sonando ahora»** con carátula y controles mientras suena el Echo de la cocina. **Calendario**: esta semana y la siguiente con el tiempo de cada día, el menú, los festivos, la F1 y los partidos del Madrid y del Barça ([docs/CALENDARIOS.md](docs/CALENDARIOS.md)); al tocar una cita o el menú se ve el detalle. **TV**: La 1, La 2, 24h, Teledeporte, Clan, TVG, Antena 3, laSexta y La Séptima dentro del panel; Telecinco y Cuatro con enlace a su web ([docs/TV.md](docs/TV.md)), tu lista IPTV y tus podcasts de Overcast con el progreso sincronizado ([docs/PODCASTS.md](docs/PODCASTS.md)). **Tiempo**: la curva de temperaturas por horas y los próximos días. **Casa**: la calefacción (termostato y válvulas) con su consigna y modo, el aire acondicionado (con un botón para darle o cortarle la corriente), la temperatura de cada estancia, la música del Echo de la cocina y un QR de la wifi de invitados: con la consola UniFi, la tablet deja entrar al invitado con un botón, sin escribir la contraseña del portal ([docs/WIFI.md](docs/WIFI.md)). **Energía**: luz con mejores horas, la previsión del precio de los próximos días para saber si compensa esperar a cargar el coche ([docs/PREVISION.md](docs/PREVISION.md)), si sale más barato calentar con la caldera o con el aire hora a hora ([docs/CALEFACCION.md](docs/CALEFACCION.md)), el Tesla y los trayectos de los dos. **Consumo**: lo que gasta la casa ahora (W y €/h), cada aparato y el consumo de hoy hora a hora con su coste. **Tareas**: las listas de Recordatorios y los ingredientes del menú semanal (los planes nutricionales, en semanas alternas), que se pasan a la Compra tocándolos ([docs/MENU.md](docs/MENU.md)), y un tablón de notas para dejarse recados, que avisa a la otra persona con un 📌 en su avatar del bloqueo y al entrar ([docs/NOTAS.md](docs/NOTAS.md)). Desde cualquier vista, el botón ⏲️ pone **temporizadores de cocina**, y el panel avisa si la placa o el horno se quedan encendidos ([docs/COCINA.md](docs/COCINA.md)). **Dormir** vuelve a la pantalla de bloqueo. Tocando tu avatar, arriba a la derecha, vuelves al bloqueo, y lo hace solo tras 2 minutos sin tocar.
-
-**Mejores horas:** busca el tramo de N horas seguidas más barato desde ahora, hoy o mañana: 4 h para el coche y 2 h para el lavavajillas y la lavadora. El tramo empieza ya o a una hora en punto: de la hora en curso solo cuenta lo que queda (a las 15:49 no recomienda «15:00–17:00», sino «15:49–17:49» o una hora posterior). Solo lo recomienda si está por debajo de la media de su día. Por la noche, si aún no se conoce el precio de mañana, dice que mejor esperar (REE lo publica sobre las 20:30). También marca las 3 horas más caras que quedan hoy.
-
-<p align="center"><img src="docs/capturas/bloqueo.png" width="60%" alt="Pantalla de bloqueo"></p>
+- El calendario y las listas se siguen gestionando en **Calendario y Recordatorios de Apple**; el panel los enseña. Los Recordatorios los envía un Atajo porque Apple no deja leerlos desde un servidor.
+- **Home Assistant** une casi todo lo demás. La tablet nunca habla con él: solo con este servicio.
+- Si una fuente falla, se sigue viendo el último dato.
+- Cada integración es opcional: lo que no se configura no estorba.
 
 ## Puesta en marcha
 
-1. **Home Assistant:** las integraciones y el token. Ver [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
-2. **Recordatorios:** el Atajo del iPhone. Ver [docs/RECORDATORIOS.md](docs/RECORDATORIOS.md).
-3. **Configuración:**
+1. **Home Assistant:** prepara las integraciones y un token ([docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md)).
+2. **Configuración:** copia la plantilla y pon tu URL de Home Assistant, coordenadas, entidades, usuarios y listas.
    ```sh
-   cp .env.example .env                              # HA_TOKEN, PANEL_TOKEN y puerto
-   cp config/config.example.yaml config/config.yaml  # URL de HA, coordenadas, entidades, usuarios, listas
+   cp config/config.example.yaml config/config.yaml
    ```
-4. **Arrancar en ZimaOS** (por SSH, en la carpeta del repositorio):
+3. **Secretos:** crea un fichero `.env` junto a `docker-compose.yml`.
+   ```sh
+   HA_TOKEN=token-de-larga-duracion-de-home-assistant
+   PANEL_TOKEN=clave-inventada-para-el-atajo-del-iphone
+   ```
+4. **Arranca:**
    ```sh
    docker compose up -d --build
    ```
-   Abre `http://<ip-de-zimaos>:8090`. En `http://<ip-de-zimaos>:8090/api/salud` se ve qué fuente falla.
-5. **Tablet:** ver [docs/TABLET.md](docs/TABLET.md).
+   El panel queda en `http://<ip-del-servidor>:8090`, y en `/api/salud` se ve qué fuente falla.
+5. **Recordatorios y tablet:** crea el Atajo ([docs/RECORDATORIOS.md](docs/RECORDATORIOS.md)) y configura el modo quiosco ([docs/TABLET.md](docs/TABLET.md)).
 
-**Casa completa** (`/casa`, con clave): todo Home Assistant por estancias, para iPhone, iPad y ordenador ([docs/CASA-COMPLETA.md](docs/CASA-COMPLETA.md)).
-
-Para desplegar desde GitHub con Portainer, sin entrar en el servidor: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+Para desplegar desde GitHub con Portainer, sin entrar en el servidor: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). Las copias de seguridad, en [docs/COPIAS.md](docs/COPIAS.md).
 
 ### Probarlo sin Home Assistant
 
-Con datos de ejemplo, en cualquier ordenador:
+Con datos de ejemplo, en cualquier ordenador con Python 3.12:
 
 ```sh
 pip install -r requirements.txt
-cp config/config.example.yaml config/config.yaml
-PANEL_CONFIG=config/config.yaml PANEL_DEMO=1 uvicorn app.main:app --port 8090
+PANEL_CONFIG=config/config.example.yaml PANEL_DATA=/tmp/panel PANEL_DEMO=1 uvicorn app.main:app --port 8090
 ```
+
+La clave de `/casa` en la demostración es `demo-demo`.
 
 ## Estructura
 
 | Ruta | Qué es |
 |---|---|
-| `app/main.py` | Servidor (FastAPI): la API de solo lectura y la web |
-| `app/sources.py` | Lectura de Home Assistant, Red Eléctrica y Open-Meteo |
-| `app/energy.py` | PVPC y recomendaciones de horas (portado de `EnergyScreen.kt`) |
-| `app/reminders.py` | Recibe y guarda las listas de Recordatorios que envía el Atajo |
-| `app/calefaccion.py`, `app/gas.yaml` | ¿Gas o aire? Coste por kWh de calor hora a hora |
-| `app/calendarios.py`, `app/festivos.yaml` | Festivos de Madrid, Fórmula 1 y partidos de fútbol |
-| `app/menu.py`, `app/recetario.yaml`, `app/planes.yaml` | Menú semanal (planes nutricionales o recetario), sus ingredientes y lo pasado a la Compra |
-| `app/podcasts.py` | Podcasts de Overcast: sesión, catálogo, capítulos y progreso sincronizado |
-| `app/cocina.py` | Temporizadores de cocina, aviso de fogón u horno olvidado y anuncios por el Echo |
-| `app/cache.py` | Caché con «stale-if-error»: si una fuente falla, se sigue viendo lo último |
+| `app/main.py` | Servidor (FastAPI): la API y la web |
+| `app/sources.py`, `app/cache.py` | Lectura de las fuentes y caché que aguanta sus fallos |
+| `app/energy.py`, `app/cargador.py` | Precio de la luz, mejores horas y pausa del cargador |
+| `app/house.py`, `app/hogar*.py` | La vista Casa y la casa completa |
+| `app/*.yaml` | Datos que se mantienen a mano: festivos, tarifa del gas, recetario y menús |
 | `app/demo.py` | Datos de ejemplo (`PANEL_DEMO=1`) |
 | `web/` | La interfaz: HTML, CSS y JS sin compilar |
-| `config/config.example.yaml` | Plantilla de configuración |
-| `deploy/portainer-compose.yml` | Despliegue en ZimaOS con Portainer (imagen de GitHub) |
-| `.github/workflows/` | Pruebas en cada rama e imagen al fusionar en `main` |
-| `tests/` | `python -m pytest` |
+| `config/config.example.yaml` | Plantilla de configuración, comentada |
+| `deploy/` | Despliegue con Portainer y copias de seguridad |
+| `tests/` | `python -m pytest -q` |
+
+El resto de `app/` es un módulo por función, con su documento en `docs/`.
 
 ## Seguridad
 
-- `.env` y `config/config.yaml` están en `.gitignore`: el token de Home Assistant nunca va al repositorio.
-- Conviene un **usuario de Home Assistant propio para el panel**, sin permisos de administrador, con su token de larga duración.
-- La wifi de invitados puede autorizar en el portal de UniFi a quien espera (`POST /api/wifi/invitados/…`, con `UNIFI_API_KEY`, que no sale del servidor); no toca nada más de la red.
-- Escriben dos cosas: `POST /api/recordatorios` (el Atajo, protegido con `PANEL_TOKEN`) y `POST /api/casa/…` (la tablet: consigna, modo y preset de la calefacción y el aire, y la música), que solo actúa sobre las entidades de `config.yaml` y con valores acotados. Los anuncios de la cocina por el Echo los manda el propio servidor, con un servicio y un altavoz fijos y textos suyos. Todo está pensado para la red de casa: no lo publiques a internet. No lo publiques a Internet sin un proxy con autenticación delante.
+- Está pensado para la red de casa: la tablet entra **sin clave**. No lo publiques en Internet; desde fuera, usa una VPN.
+- Los secretos van en `.env` o en las variables de Portainer, y los datos de tu casa en `config/config.yaml`. Git ignora los dos ficheros.
+- Usa un usuario de Home Assistant propio para el panel, sin permisos de administrador.
+- El panel de cocina solo da órdenes a las entidades de `config.yaml` y a las válvulas que descubre, con valores acotados. La casa completa maneja más cosas, siempre con clave; cerraduras, alarma, garaje y coches son de solo ver.
 
-## Pendiente
+## Créditos
 
-- Foto de cada persona en el avatar (ya admite `foto:` en la configuración) y fotos del Synology en la pantalla de bloqueo.
-- Marcar productos de la compra como comprados desde la tablet (el Atajo los completaría en Recordatorios).
-- Más cosas por persona: sus eventos destacados y sus recordatorios.
-
-Más ideas, sacadas de paneles comerciales y de la comunidad de Home Assistant, en [`docs/IDEAS.md`](docs/IDEAS.md).
+Diseño y lógica basados en [eusonlito/Planify-Dashboard](https://github.com/eusonlito/Planify-Dashboard) y en su evolución [leontdi/marco-familiar-dashboard](https://github.com/leontdi/marco-familiar-dashboard). En [docs/DECISIONES.md](docs/DECISIONES.md) está qué se ha tomado de cada uno y por qué esto es una web y no una app Android. Ideas para seguir, en [docs/IDEAS.md](docs/IDEAS.md).
