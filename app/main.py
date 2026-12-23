@@ -54,7 +54,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, hogar, hogar_api, iptv, notas, podcasts, tv, demo, energy, house, menu, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, hogar, hogar_api, iptv, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -120,6 +120,11 @@ async def lifespan(_: FastAPI):
         return (await state["prices"].get())["data"] or []
     state["shelly"] = shelly.Sender(client, _prices)
     task = asyncio.create_task(state["shelly"].run()) if shelly.url() and not DEMO else None
+    # Previsión del precio de los próximos días: en segundo plano, porque el primer día baja tres meses de precios
+    state["outlook"] = prevision.Outlook(client)
+    if DEMO:
+        demo.outlook(state["outlook"], await demo.prices())
+    outlook_task = asyncio.create_task(state["outlook"].run()) if not DEMO else None
     # Temporizadores y fogón olvidado: cada 30 s, también con la tablet bloqueada (en la demo, sin Home Assistant)
     state["kitchen"] = cocina.Kitchen(None if DEMO else ha)
     kitchen_task = asyncio.create_task(state["kitchen"].run())
@@ -183,6 +188,8 @@ async def lifespan(_: FastAPI):
         gas_task.cancel()
     charger_task.cancel()
     kitchen_task.cancel()
+    if outlook_task:
+        outlook_task.cancel()
     if task:
         task.cancel()
     await client.aclose()
@@ -214,6 +221,18 @@ def _energy_view(cached: dict, car: dict | None = None) -> dict:
                                              tax_factor=calefaccion.electricity_with_taxes(1.0), car=need) if prices else None}
 
 
+def _outlook_view(luz: dict | None) -> dict | None:
+    """Los próximos días de luz y, si el consejo es esperar, los euros que se ahorra el coche con lo que le falta."""
+    data = state["outlook"].view(datetime.now(config.zone()).replace(tzinfo=None))
+    if not data:
+        return None
+    car = next((r for r in (luz or {}).get("recommendations", []) if r["id"] == "coche"), {})
+    need = (car.get("carga") or {}).get("falta_kwh")
+    advice = data["consejo"]
+    eur = calefaccion.electricity_with_taxes(advice["ahorro"]) * need if need and advice["esperar"] else None
+    return {**data, "consejo": {**advice, "ahorro_coche": round(eur, 2) if eur else None}}
+
+
 @app.get("/api/usuarios")
 async def users():
     return {"usuarios": config.public_users(), **config.screen()}
@@ -241,6 +260,7 @@ async def home():
         "ahora": now.isoformat(timespec="seconds"),
         "tiempo": weather,
         "luz": luz,
+        "luz_dias": _outlook_view(luz["data"]),
         "calefaccion": await _heating(),
         "calendario": await state["calendar"].get(),
         "calendarios_extra": {"data": (await state["extra"].get())["data"], "stale": False, "error": None},

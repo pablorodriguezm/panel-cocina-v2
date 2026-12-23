@@ -21,6 +21,11 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   el coche a la potencia de cada periodo de la 2.0TD (7 kW en valle, cargador y potencia contratada; 4,5 kW en llano y punta) y los
   electrodomésticos con 0,65 kWh por ciclo. El tramo del coche dura lo que le falta a la batería hasta su límite de
   carga (Model Y Gran Autonomía, 75 kWh); sin datos del coche, 4 h fijas.
+- **Previsión de la luz** (app/prevision.py, `docs/PREVISION.md`): en Energía, «Próximos días»: las 5 horas más baratas
+  de hoy y los seis días siguientes, y si compensa esperar para cargar. Lo publicado, del PVPC; mañana antes de las 20:30, a partir
+  del precio mayorista (REE lo da desde las 14:00); el resto, un ajuste propio con el viento y el sol previstos
+  (Open-Meteo) y el día de la semana, recalculado con los últimos 90 días. Solo aconseja: el cargador sigue usando
+  solo precios publicados.
 - **Coche:** solo el Tesla.
 - **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
   tramo del coche de «Mejores horas» y lo reanuda al empezar: directo por la API local del Trydan (`cargador.ip`,
