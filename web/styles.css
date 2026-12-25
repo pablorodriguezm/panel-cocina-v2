@@ -689,6 +689,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 :root[data-theme="dark"] .note-new.maint-new { color: #5FC2AF; }
 .modal-extra .k-btn.maint-main, .maint-form .t-name.on, .note-save.maint-save { background: #2E8B7A; color: #fff; }
 .maint-del { color: var(--red); }
+.maint-note { margin: 0 0 10px; font-size: 15px; line-height: 1.4; color: var(--ink-soft); }
 .maint-form h2 { margin: 0 0 12px; font-size: 22px; }
 .maint-form input { font: inherit; font-size: 18px; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 14px; padding: 11px 14px; -webkit-user-select: text; user-select: text; }

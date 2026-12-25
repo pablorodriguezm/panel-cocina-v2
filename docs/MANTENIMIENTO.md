@@ -4,6 +4,32 @@ En **Tareas**, debajo de la Compra, la tarjeta **🔧 Mantenimiento** lleva lo q
 el filtro de la campana, los del aire, la revisión de la caldera… Todo se hace desde el panel (tablet o móvil): no hay
 nada que poner en config.yaml.
 
+## Lista de partida
+
+La primera vez que arranca, el panel pone la lista de `app/mantenimiento.yaml`, hecha con los aparatos de la casa:
+
+| Qué | Cada | De dónde sale |
+|---|---|---|
+| Filtro de la campana (metálico) | 1 mes | Bosch y Siemens |
+| Limpiar el lavavajillas (limpiamáquinas) | 2 meses | [Bosch](https://www.bosch-home.es/servicio-oficial/garantias-y-asistencia/limpiar-tu-lavavajillas): de 6 a 12 semanas |
+| Limpiar la lavadora (tambor) | 3 meses | [Bosch](https://www.bosch-home.com/mt/service/get-support/clean-the-washing-machine-drum) |
+| Filtros del aire | 6 meses | [Guía de Daikin para los ADEA](https://manualshive.com/en/manual/daikin/adea35a2veb/3707956?page=7) |
+| Diferenciales del cuadro | 6 meses | Schneider, en un sitio limpio y seco |
+| Desagüe de la lavadora (filtro) | 6 meses | Estimación |
+| Copias de seguridad ([COPIAS.md](COPIAS.md)) | 6 meses | Estimación |
+| Tesla: rotar los neumáticos | 1 año | [Tesla](https://www.tesla.com/ownersmanual/modely/en_eu/GUID-E95DAAD9-646E-4249-9930-B109ED7B1D91.html): cada 10.000 km. El año es una estimación |
+| Tesla: filtro del habitáculo | 2 años | [Tesla](https://www.tesla.com/es_es/support/vehicle-maintenance) |
+| Tesla: líquido de frenos | 4 años | Tesla: comprobarlo |
+| Purgar los radiadores | 1 año | Estimación, antes de encender la calefacción |
+| Revisión de la caldera | 2 años | [RITE](https://boe.es/buscar/pdf/2007/BOE-A-2007-15820-consolidado.pdf), IT 3.3: el mínimo en viviendas |
+| Revisión del aire por un técnico | 4 años | RITE, IT 3.3: el mínimo en viviendas hasta 12 kW |
+
+Las **fechas son estimadas**, repartidas para que no toque todo a la vez: el panel no sabe cuándo se hizo cada cosa por
+última vez. La ficha lo dice («Fecha estimada») hasta que se cambia o se da por hecha.
+
+Después manda lo que se cambie desde el panel. Lo que se quita no vuelve, y cambiar el fichero ya no hace nada. No están
+la inspección del gas, que avisa la distribuidora cada 5 años, ni las pilas de Netatmo, que avisa Netatmo.
+
 ## Uso
 
 | Qué | Cómo |
@@ -15,7 +41,7 @@ nada que poner en config.yaml.
 | Dejarlo para luego | «Una semana más», en la ficha de lo que toca en los próximos 7 días o ya ha pasado |
 | Cambiar o quitar | En la ficha (tocando su nombre). Quitar pide un segundo toque |
 
-Los intervalos de las ideas son orientativos: se cambian en el mismo formulario.
+La ficha enseña también de dónde sale el plazo, en las cosas de la lista de partida.
 
 ## Aviso
 

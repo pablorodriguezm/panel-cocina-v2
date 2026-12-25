@@ -75,7 +75,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   «Luego») y con un número en el icono de Tareas; cuentan como vistas al abrir Tareas, por persona y en el
   servidor (`POST /api/notas/vistas`), así que vale en todos los aparatos.
 - **Mantenimiento** (app/mantenimiento.py, `docs/MANTENIMIENTO.md`): en Tareas, debajo de la Compra, lo que se repite en
-  casa (filtros, caldera…). Se añade, se cambia y se da por hecho desde el panel, no en config.yaml, y vive en
+  casa (filtros, caldera…). La primera vez sale con la lista de `app/mantenimiento.yaml` (los aparatos de la casa, con
+  fechas estimadas); después se añade, se cambia y se da por hecho desde el panel, no en config.yaml, y vive en
   `mantenimiento.json`. «Hecho» cuenta la próxima desde hoy y se puede deshacer; lo que toca sale en «Ahora importa» en
   un solo chip.
 - **Cuentas atrás** (app/cuentas.py, `docs/CUENTAS-ATRAS.md`): en Hoy, los eventos de «RIM Y PABLO» con ⏳ en el título,

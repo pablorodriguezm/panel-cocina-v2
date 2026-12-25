@@ -1,8 +1,8 @@
 """Mantenimiento de la casa: lo que se repite cada tantos meses y se olvida (docs/MANTENIMIENTO.md).
 
 El filtro de la campana, los del Daikin, la revisión de la caldera… Cada cosa tiene cada cuánto toca, la próxima fecha
-y quién la hizo las últimas veces. Se añaden, se cambian y se dan por hechas desde el panel (vista Tareas) y viven en
-el servidor, como las notas. Al llegar su fecha salen en «Ahora importa» (`chips`) hasta que alguien las hace o las
+y quién la hizo las últimas veces. La primera vez sale ya con la lista de `mantenimiento.yaml` (`Store.seed`); después
+se añaden, se cambian y se dan por hechas desde el panel (vista Tareas) y viven en el servidor, como las notas. Al llegar su fecha salen en «Ahora importa» (`chips`) hasta que alguien las hace o las
 pospone.
 """
 from __future__ import annotations
@@ -15,9 +15,12 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
+import yaml
+
 from . import config
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "mantenimiento.json"
+INICIAL = Path(__file__).with_name("mantenimiento.yaml")
 UNIDADES = {"semanas": 52, "meses": 60}   # y lo máximo de cada una
 MAX_COSAS = 60
 MAX_NOMBRE = 80
@@ -81,6 +84,19 @@ class Store:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"cosas": self.items}, f, ensure_ascii=False)
         os.replace(tmp, self.path)
+
+    def seed(self, today: date) -> None:
+        """La lista de partida, solo si aún no hay fichero: si se vacía desde el panel, no vuelve. `estimada` guarda la
+        fecha puesta a ojo, para avisar de ello en la ficha mientras siga siendo esa."""
+        if self.path.exists():
+            return
+        for i in yaml.safe_load(INICIAL.read_text(encoding="utf-8")):
+            day = date.fromisoformat(str(i["proxima"]))
+            while day < today:
+                day = add_interval(day, i["cada"], i["unidad"])
+            fields = _fields(i["nombre"], i["cada"], i["unidad"], day, today)
+            self.items.append({"id": secrets.token_hex(4), **fields, "hechos": [], "nota": i["nota"], "estimada": fields["proxima"]})
+        self._save()
 
     def _get(self, item_id: str) -> dict:
         found = next((i for i in self.items if i["id"] == item_id), None)

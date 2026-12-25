@@ -124,13 +124,40 @@ def test_corrupt_file(tmp_path):
         s.view(), mantenimiento.chips(s, HOY)
 
 
+def test_seed_only_the_first_time(store):
+    store.seed(HOY)
+    assert len(store.items) == 13 and all(i["nota"] and i["estimada"] == i["proxima"] > HOY.isoformat() for i in store.items)
+    assert len({i["nombre"] for i in store.items}) == len({i["proxima"] for i in store.items}) == 13    # nada se junta
+    again = mantenimiento.Store(store.path)
+    assert again.items == store.items                              # todas pasan la validación al volver a leerlas
+    i = again.items[0]["id"]
+    assert again.done(i, "rim", HOY)["estimada"] != again.items[0]["proxima"]          # ya no es una estimación
+    assert again.undo(i)["estimada"] == again.items[0]["proxima"]
+    for item in list(again.items):
+        again.remove(item["id"])
+    empty = mantenimiento.Store(store.path)
+    empty.seed(HOY)
+    assert empty.items == []                                       # vaciada a propósito: no vuelve
+
+
+def test_seed_skips_dates_already_past(store):
+    late = date(2027, 3, 1)
+    store.seed(late)
+    dates = {i["nombre"]: i["proxima"] for i in store.items}
+    assert dates["Filtro de la campana"] == "2027-03-09" and dates["Revisión de la caldera"] == "2027-09-18"
+    assert min(dates.values()) >= late.isoformat()
+
+
 def test_endpoints(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from app import copias, main, menu, reminders
     for mod, name in ((reminders, "r.json"), (menu, "menu.json"), (copias, "copias.json")):
         monkeypatch.setattr(mod, "DATA_PATH", tmp_path / name)
     with TestClient(main.app) as c:
-        assert c.get("/api/mantenimiento").json()["cosas"] == []
+        start = c.get("/api/mantenimiento").json()["cosas"]
+        assert len(start) == 13                                    # al arrancar por primera vez, la lista de partida
+        for i in start:
+            c.delete(f"/api/mantenimiento/{i['id']}")
         body = {"nombre": "Filtro", "cada": 2, "unidad": "meses", "proxima": "2026-01-01"}
         [item] = c.post("/api/mantenimiento", json=body).json()["cosas"]
         url = f"/api/mantenimiento/{item['id']}"

@@ -2804,13 +2804,17 @@ function setupNotes() {
 // Lo de cada cuánto, en los botones del formulario: [cuántas, unidad, texto]
 const MAINT_EVERY = [[1, "semanas", "1 semana"], [2, "semanas", "2 semanas"], [1, "meses", "1 mes"], [2, "meses", "2 meses"],
   [3, "meses", "3 meses"], [6, "meses", "6 meses"], [12, "meses", "1 año"], [24, "meses", "2 años"]];
-// Ideas para empezar; el intervalo es orientativo y se cambia en el mismo formulario
-const MAINT_IDEAS = [["Filtro de la campana", 2, "meses"], ["Filtros del aire", 3, "meses"], ["Descalcificar la cafetera", 3, "meses"],
-  ["Limpiar el filtro del lavavajillas", 1, "meses"], ["Purgar los radiadores", 12, "meses"], ["Revisión de la caldera", 24, "meses"]];
+// Ideas que no están en la lista de partida (app/mantenimiento.yaml); el intervalo es orientativo y se cambia ahí mismo
+const MAINT_IDEAS = [["Descalcificar la cafetera", 3, "meses"], ["Limpiar el horno", 2, "meses"], ["Dar la vuelta al colchón", 6, "meses"],
+  ["ITV del coche", 24, "meses"]];
+
+// «cada mes», pero «cada 2 meses»
+const everyPhrase = (i) => `cada ${everyText(i).replace(/^1 /, "")}`;
 
 function everyText(i) {
   const known = MAINT_EVERY.find(([n, u]) => n === i.cada && u === i.unidad);
-  return known ? known[2] : `${i.cada} ${i.unidad}`;
+  if (known) return known[2];
+  return i.unidad === "meses" && i.cada % 12 === 0 ? `${i.cada / 12} años` : `${i.cada} ${i.unidad}`;
 }
 
 function maintDue(i, now) {
@@ -2819,7 +2823,7 @@ function maintDue(i, now) {
   if (n === 0) return `<span class="due today">hoy</span>`;
   const d = new Date(i.proxima + "T12:00");
   return `<span class="due">${n === 1 ? "mañana" : n <= 30 ? `en ${n} días`
-    : esc(d.toLocaleDateString(ES, d.getFullYear() === now.getFullYear() ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" }))}</span>`;
+    : esc(d.toLocaleDateString(ES, n < 300 ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" }))}</span>`;
 }
 
 function renderMaint() {
@@ -2827,7 +2831,7 @@ function renderMaint() {
   const late = list.filter((i) => daysTo(i.proxima, now) <= 0).length;
   const rows = list.map((i) => {
     const due = daysTo(i.proxima, now) <= 0;
-    return `<li><button class="maint-row" data-maint="${esc(i.id)}"><span class="grow">${esc(i.nombre)} <small>cada ${esc(everyText(i))}</small></span>${maintDue(i, now)}</button>
+    return `<li><button class="maint-row" data-maint="${esc(i.id)}"><span class="grow">${esc(i.nombre)} <small>${esc(everyPhrase(i))}</small></span>${maintDue(i, now)}</button>
       ${due ? `<button class="maint-done" data-done="${esc(i.id)}" ${m.busy ? "disabled" : ""}>Hecho</button>` : ""}</li>`;
   }).join("");
   $("maint").innerHTML = head("🔧", "Mantenimiento", "#2E8B7A", (late ? `<span class="pill">${late}</span>` : "")
@@ -2899,11 +2903,14 @@ function openMaint(id) {
   $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E8B7A");
   $("modal-cal").textContent = "MANTENIMIENTO";
   $("modal-title").textContent = i.nombre;
-  $("modal-when").textContent = `Cada ${everyText(i)} · ${n < 0 ? "tocaba" : n === 0 ? "toca hoy," : "toca"} el ${day(i.proxima, { weekday: "long" })}`;
+  $("modal-when").textContent = `${everyPhrase(i).replace("c", "C")} · ${n < 0 ? "tocaba" : n === 0 ? "toca hoy," : "toca"} el ${day(i.proxima, { weekday: "long" })}`;
   const who = (h) => state.users.find((u) => u.id === h.usuario)?.nombre;
   const times = i.hechos.slice(-3).reverse().map((h) => `<li>${h.fecha === dayKey(now) ? "Hoy" : esc(day(h.fecha))}${who(h) ? ` · ${esc(who(h))}` : ""}</li>`).join("");
   $("modal-extra").classList.add("rich");
-  $("modal-extra").innerHTML = `<p class="imp-h">Últimas veces</p>${times ? `<ul class="av-list">${times}</ul>` : `<p class="empty">Aún no se ha apuntado ninguna.</p>`}
+  // De dónde sale el plazo y si la fecha la puso el panel a ojo, en las cosas de la lista de partida
+  const note = i.nota ? `<p class="maint-note">${esc(i.nota)}</p>` : "";
+  const guess = i.estimada === i.proxima ? `<p class="maint-note"><b>Fecha estimada.</b> Si sabes cuándo se hizo la última vez, cámbiala.</p>` : "";
+  $("modal-extra").innerHTML = `${note}${guess}<p class="imp-h">Últimas veces</p>${times ? `<ul class="av-list">${times}</ul>` : `<p class="empty">Aún no se ha apuntado ninguna.</p>`}
     <div class="imp-acts">${doneToday ? "" : `<button class="k-btn main maint-main" data-act="hecho">Hecho hoy</button>`}
       ${recent ? `<button class="k-btn" data-act="deshacer">Deshacer «Hecho»</button>` : ""}
       ${n <= 7 ? `<button class="k-btn" data-act="posponer">Una semana más</button>` : ""}

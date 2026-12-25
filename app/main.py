@@ -136,6 +136,11 @@ async def lifespan(_: FastAPI):
     if DEMO:
         demo.countdowns(state["countdowns"])
         demo.maintenance(state["maintenance"])
+    else:
+        try:
+            state["maintenance"].seed(_today())
+        except OSError as e:  # sin poder escribir en /data, el panel arranca igual
+            logging.getLogger("panel").warning("No se ha podido guardar la lista de mantenimiento: %s", e)
     countdown_task = asyncio.create_task(state["countdowns"].run()) if state["countdowns"].configured() and not DEMO else None
     # Temporizadores y fogón olvidado: cada 30 s, también con la tablet bloqueada (en la demo, sin Home Assistant)
     state["kitchen"] = cocina.Kitchen(None if DEMO else ha)

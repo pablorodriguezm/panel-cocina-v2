@@ -119,14 +119,13 @@ def countdowns(target) -> None:
 
 
 def maintenance(store) -> None:
-    """Mantenimiento de ejemplo, solo si no hay nada guardado de una demo anterior."""
-    if store.items:
+    """La lista de partida con una cosa ya pasada, solo si no hay nada guardado de una demo anterior."""
+    if store.path.exists():
         return
     today = _now().date()
-    for name, n, unit, days in (("Filtro de la campana", 2, "meses", -3), ("Descalcificar la cafetera", 3, "meses", 9),
-                                ("Filtros del aire", 3, "meses", 40), ("Revisión de la caldera", 24, "meses", 210)):
-        store.add(name, n, unit, (today + timedelta(days=days)).isoformat(), today)
-    store.items[0]["hechos"] = [{"fecha": (today - timedelta(days=64)).isoformat(), "usuario": "pablo", "tocaba": None}]
+    store.seed(today)
+    store.items[0].update(proxima=(today - timedelta(days=3)).isoformat(),
+                          hechos=[{"fecha": (today - timedelta(days=34)).isoformat(), "usuario": "pablo", "tocaba": None}])
 
 
 def reminders() -> dict:

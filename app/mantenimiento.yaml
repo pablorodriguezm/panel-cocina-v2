@@ -1,0 +1,83 @@
+# Lista de partida del mantenimiento (docs/MANTENIMIENTO.md): se pone sola la primera vez que arranca el panel, cuando
+# aún no existe /data/mantenimiento.json. Después manda lo que se cambie desde el panel: tocar esto ya no hace nada.
+#
+# «proxima» es una estimación, repartida para que no toque todo a la vez: el panel no sabe cuándo se hizo la última vez.
+# Si ya ha pasado al arrancar, se cuenta la siguiente. «nota» sale en la ficha: de dónde sale el plazo.
+
+- nombre: Filtro de la campana
+  cada: 1
+  unidad: meses
+  proxima: 2027-01-09
+  nota: Bosch y Siemens aconsejan lavar los metálicos una vez al mes. Si lleva también uno de carbón, se cambia cada 3 o 4 meses.
+
+- nombre: Limpiar el lavavajillas
+  cada: 2
+  unidad: meses
+  proxima: 2027-01-16
+  nota: Bosch aconseja un limpiamáquinas cada 6 a 12 semanas. El filtro de abajo, enjuagarlo a menudo.
+
+- nombre: Limpiar la lavadora
+  cada: 3
+  unidad: meses
+  proxima: 2027-01-23
+  nota: Bosch aconseja limpiar el tambor más o menos cada 3 meses, con un limpiador de lavadoras.
+
+- nombre: Filtros del aire (Daikin)
+  cada: 6
+  unidad: meses
+  proxima: 2027-01-30
+  nota: Daikin aconseja cada 6 meses en los equipos de conductos ADEA, y más a menudo si hay mucho polvo.
+
+- nombre: Probar los diferenciales
+  cada: 6
+  unidad: meses
+  proxima: 2027-02-06
+  nota: Con el botón «T» del cuadro, que tiene que saltar. Corta la luz, así que apaga antes el servidor y el Synology. Schneider aconseja cada 6 meses.
+
+- nombre: Desagüe de la lavadora
+  cada: 6
+  unidad: meses
+  proxima: 2027-02-20
+  nota: El filtro que hay detrás de la tapa de abajo. Desenchúfala y vacía antes el agua del tubo. Bosch no da un plazo, así que los 6 meses son una estimación.
+
+- nombre: Probar las copias de seguridad
+  cada: 6
+  unidad: meses
+  proxima: 2027-02-27
+  nota: Restaurar una copia de prueba, porque una que nunca se ha restaurado no es de fiar. Los 6 meses son una estimación.
+
+- nombre: "Tesla: rotar los neumáticos"
+  cada: 12
+  unidad: meses
+  proxima: 2027-03-06
+  nota: Tesla aconseja hacerlo cada 10.000 km. Un año es una estimación, porque depende de lo que uséis el coche.
+
+- nombre: Revisión del aire (técnico)
+  cada: 48
+  unidad: meses
+  proxima: 2027-05-08
+  nota: En viviendas, el reglamento (RITE) pide al menos una cada 4 años para equipos de hasta 12 kW.
+
+- nombre: "Tesla: filtro del habitáculo"
+  cada: 24
+  unidad: meses
+  proxima: 2027-06-05
+  nota: "Tesla aconseja cambiarlo cada 2 años en el Model Y. Lo que toca de verdad sale en el coche: Controles → Servicio → Mantenimiento."
+
+- nombre: Revisión de la caldera
+  cada: 24
+  unidad: meses
+  proxima: 2027-09-18
+  nota: En viviendas, el reglamento (RITE) pide al menos una cada 2 años. Si el manual o tu contrato dicen cada año, cámbialo.
+
+- nombre: Purgar los radiadores
+  cada: 12
+  unidad: meses
+  proxima: 2027-10-02
+  nota: Antes de encender la calefacción. Al acabar, mira la presión de la caldera. El plazo es una estimación.
+
+- nombre: "Tesla: líquido de frenos"
+  cada: 48
+  unidad: meses
+  proxima: 2028-03-04
+  nota: "Tesla aconseja comprobarlo cada 4 años, en un taller. Lo que toca de verdad sale en el coche: Controles → Servicio → Mantenimiento."
