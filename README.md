@@ -10,14 +10,14 @@ Panel familiar para una tablet en la cocina: la hora y el tiempo, el calendario 
 
 | Vista | Qué enseña |
 |---|---|
-| **Hoy** | Hora y tiempo, lo próximo con cuenta atrás, los siete días siguientes y los resúmenes de trayecto, compra, luz y coche. **«Ahora importa»** avisa solo cuando toca: la lavadora ha terminado, el horno ya está caliente, va a llover… ([AHORA](docs/AHORA.md), [BOSCH](docs/BOSCH.md)) |
+| **Hoy** | Hora y tiempo, lo próximo con cuenta atrás, los siete días siguientes y los resúmenes de trayecto o menú, compra, luz y coche. Los eventos con ⏳ llevan su **cuenta atrás** ([CUENTAS-ATRAS](docs/CUENTAS-ATRAS.md)). **«Ahora importa»** avisa solo cuando toca: la lavadora ha terminado, el horno ya está caliente, va a llover… ([AHORA](docs/AHORA.md), [BOSCH](docs/BOSCH.md)) |
 | **Calendario** | Esta semana y la siguiente, con el tiempo, el menú, los festivos, la Fórmula 1 y los partidos de tus equipos ([CALENDARIOS](docs/CALENDARIOS.md)) |
 | **TV** | Canales en abierto, tu lista IPTV y tus podcasts de Overcast, que siguen sonando al cambiar de vista ([TV](docs/TV.md), [PODCASTS](docs/PODCASTS.md)) |
 | **Tiempo** | La curva de temperaturas por horas y los próximos días |
 | **Casa** | Calefacción por habitaciones, aire acondicionado, temperaturas, música y el QR de la wifi de invitados ([HOME-ASSISTANT](docs/HOME-ASSISTANT.md), [WIFI](docs/WIFI.md)) |
 | **Energía** | Precio de la luz hora a hora (PVPC), mejores horas, previsión de los próximos días, si sale más barato calentar con gas o con aire, coche y trayectos ([PREVISION](docs/PREVISION.md), [CALEFACCION](docs/CALEFACCION.md), [CARGADOR](docs/CARGADOR.md)) |
 | **Consumo** | Lo que gasta la casa ahora y por aparato, el contador y el gas ([DATADIS](docs/DATADIS.md), [GAS](docs/GAS.md), [SHELLY](docs/SHELLY.md)) |
-| **Tareas** | Las listas de Recordatorios, los ingredientes del menú y un tablón de notas ([RECORDATORIOS](docs/RECORDATORIOS.md), [MENU](docs/MENU.md), [NOTAS](docs/NOTAS.md)) |
+| **Tareas** | Las listas de Recordatorios, los ingredientes del menú, un tablón de notas y el mantenimiento de la casa ([RECORDATORIOS](docs/RECORDATORIOS.md), [MENU](docs/MENU.md), [NOTAS](docs/NOTAS.md), [MANTENIMIENTO](docs/MANTENIMIENTO.md)) |
 
 En cualquier vista, el botón ⏲️ pone temporizadores, y el panel avisa si la placa o el horno se quedan encendidos ([COCINA](docs/COCINA.md)).
 
@@ -33,7 +33,7 @@ En cualquier vista, el botón ⏲️ pone temporizadores, y el panel avisa si la
     <td><img src="docs/capturas/consumo.png" alt="Consumo de ahora, gas, contador y aparatos"><br><sub>Consumo</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/capturas/tareas.png" alt="Tareas, notas, ingredientes del menú y compra"><br><sub>Tareas</sub></td>
+    <td><img src="docs/capturas/tareas.png" alt="Tareas, notas, ingredientes del menú, compra y mantenimiento"><br><sub>Tareas</sub></td>
     <td><img src="docs/capturas/tiempo.png" alt="Temperatura por horas y próximos días"><br><sub>Tiempo</sub></td>
   </tr>
 </table>

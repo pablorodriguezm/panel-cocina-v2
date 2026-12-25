@@ -74,6 +74,15 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   notas de la otra persona sin ver salen con un 📌 en su avatar del bloqueo, en un aviso al entrar («Ver» o
   «Luego») y con un número en el icono de Tareas; cuentan como vistas al abrir Tareas, por persona y en el
   servidor (`POST /api/notas/vistas`), así que vale en todos los aparatos.
+- **Mantenimiento** (app/mantenimiento.py, `docs/MANTENIMIENTO.md`): en Tareas, debajo de la Compra, lo que se repite en
+  casa (filtros, caldera…). La primera vez sale con la lista de `app/mantenimiento.yaml` (los aparatos de la casa, casi
+  todos con fechas estimadas); después se añade, se cambia y se da por hecho desde el panel, no en config.yaml, y vive en
+  `mantenimiento.json`. «Hecho» cuenta la próxima desde hoy y se puede deshacer; lo que toca sale en «Ahora importa» en
+  un solo chip.
+- **Cuentas atrás** (app/cuentas.py, `docs/CUENTAS-ATRAS.md`): en Hoy, los eventos de «RIM Y PABLO» con ⏳ en el título,
+  un año por delante. Se ponen en Apple; el panel solo los lee, en segundo plano.
+- **Abajo en Hoy:** «Al trabajo» solo en las mañanas laborables (`pantalla.trayecto`, sin los festivos de Madrid); el
+  resto del tiempo, en su sitio va lo próximo del menú.
 - **Cocina** (app/cocina.py, `docs/COCINA.md`): temporizadores en el servidor (botón ⏲️, también sobre el bloqueo) y
   aviso de fogón u horno olvidado con el circuito «Cocina» del Shelly: encendido con más de 150 W de media en 10 min;
   aviso a la 1 h, fuerte a las 2 h, y de 0:00 a 6:00 fuerte a los 15 min; con un temporizador en marcha no avisa.
@@ -94,7 +103,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - **Contador de la luz** (app/datadis.py, `docs/DATADIS.md`): en Consumo, la tarjeta «Contador» con lo que mide el
   contador de i-DE según la API privada de Datadis (DATADIS_USUARIO y DATADIS_CLAVE en Portainer): kWh del mes por
   periodo (o por factura con `dia_inicio_factura`), € con el PVPC de cada hora e impuestos, factura estimada si están
-  los términos fijos en config.yaml, y la
+  los términos fijos en config.yaml (con fecha: `desde`, cada día con su precio), y la
   potencia máxima de cada mes en P1 y P2 frente a la contratada. Llega con 1–2 días de retraso; una consulta al día.
   El CUPS no sale del servidor.
 - **Gasto de gas** (app/gas.py, `docs/GAS.md`): en Consumo, la tarjeta «Gas» con lo gastado hoy, ayer, este mes y

@@ -241,19 +241,57 @@ def contracted(store: Store) -> dict[str, float] | None:
     return store.contract
 
 
-def bill(total: dict | None, days: int, power: dict[str, float] | None) -> dict | None:
-    """Factura estimada de un periodo de `days` días: la energía de los días que hay, llevada al periodo entero, más
-    los términos fijos de config.yaml (potencia por kW y día, y otros € al día como el alquiler del contador), con
-    impuestos. Con el periodo ya completo no hay que llevar nada: es la cuenta de la factura."""
+def _dated(value) -> list[tuple[date, object]]:
+    """Un precio de config.yaml con sus fechas, del más antiguo al más nuevo: [(desde, valor)]. Puede ser un valor
+    suelto (vale siempre) o una lista de {desde, …}; el que no lleva «desde» vale desde el principio."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return [(date.min, value)]
+    out = []
+    for v in value:
+        if isinstance(v, dict):
+            since = _date(v["desde"]) if v.get("desde") else date.min
+            if since:
+                out.append((since, v))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _on(prices: list[tuple[date, object]], day: date):
+    """El precio que vale ese día, o None si todavía no había ninguno."""
+    return next((v for since, v in reversed(prices) if since <= day), None)
+
+
+def fixed_terms(start: date, end: date, power: dict[str, float]) -> tuple[float, float] | None:
+    """€ de los términos fijos entre dos días (incluidos), sin impuestos: (potencia, otros). Cada día con el precio que
+    vale ese día, porque cambian en enero y una factura suele tener días de los dos años. None si falta el de potencia."""
     c = cfg()
-    tp = c.get("termino_potencia_eur_kw_dia")
-    if not total or total["eur"] is None or not isinstance(tp, dict) or not power:
+    powers, others = _dated(c.get("termino_potencia_eur_kw_dia")), _dated(c.get("otros_eur_dia"))
+    fixed = other = 0.0
+    for i in range((end - start).days + 1):
+        day = start + timedelta(days=i)
+        tp, o = _on(powers, day), _on(others, day)
+        if not isinstance(tp, dict):
+            return None
+        fixed += sum(float(tp.get(p) or 0) * power[p] for p in ("p1", "p2"))
+        other += float((o.get("eur") if isinstance(o, dict) else o) or 0)
+    return fixed, other
+
+
+def bill(total: dict | None, start: date, end: date, power: dict[str, float] | None) -> dict | None:
+    """Factura estimada de un periodo, del día `start` al `end` incluidos: la energía de los días que hay, llevada al
+    periodo entero, más los términos fijos de config.yaml (potencia por kW y día, y otros € al día como el alquiler del
+    contador), con impuestos. Con el periodo ya completo no hay que llevar nada: es la cuenta de la factura."""
+    if not total or total["eur"] is None or not power:
+        return None
+    terms = fixed_terms(start, end, power)
+    if terms is None:
         return None
     t = calefaccion.cfg()
     elec, iva = float(t["impuesto_electrico"]), float(t["iva"])
+    days = (end - start).days + 1
     energy_eur = total["eur"] / total["dias"] * days  # ya con impuestos
-    fixed = sum(float(tp.get(p) or 0) * power[p] for p in ("p1", "p2")) * days * (1 + elec)
-    other = float(c.get("otros_eur_dia") or 0) * days
+    fixed, other = terms[0] * (1 + elec), terms[1]
     return {"eur": round(energy_eur + (fixed + other) * (1 + iva), 2), "energia": round(energy_eur, 2),
             "fijos": round((fixed + other) * (1 + iva), 2), "completo": total["dias"] >= days}
 
@@ -296,7 +334,7 @@ def summary(store: Store, today: date) -> dict:
         records = [r for d, r in store.days.items() if start.isoformat() <= d <= end.isoformat()]
         total = _total(records)
         return {"desde": start.isoformat(), "hasta": end.isoformat(), "total": total,
-                "factura": bill(total, (end - start).days + 1, power_c)}
+                "factura": bill(total, start, end, power_c)}
 
     days_known = sorted(store.days)
     peaks = []

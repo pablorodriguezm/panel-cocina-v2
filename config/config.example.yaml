@@ -30,6 +30,9 @@ calendario:
   entidad: calendar.rim_y_pablo
   dias: 14   # desde el lunes de esta semana (mínimo 14: esta semana y la siguiente)
 
+# Cuentas atrás en Hoy: los eventos de ese calendario con ⏳ en el título (docs/CUENTAS-ATRAS.md). Opcional.
+# cuentas_atras: {marcas: ["⏳", "⌛"], dias: 365}   # false para quitarlas
+
 # Listas de Recordatorios de Apple que enseña el panel. Las envía un Atajo del iPhone (docs/RECORDATORIOS.md).
 # La primera es la de la compra. Los nombres, tal cual están en Recordatorios.
 recordatorios:
@@ -131,6 +134,8 @@ datadis:
   # dia_inicio_factura: 25               # día en que empieza cada factura: compara por facturas y no por meses
   # Para la factura estimada: los términos fijos de la factura, sin impuestos (cambian cada año, en enero)
   # termino_potencia_eur_kw_dia: {p1: 0.0, p2: 0.0}   # €/kW y día (peajes, cargos y margen de comercialización)
+  # Al cambiar de año, una lista con las fechas, para que cada día se cuente con su precio (docs/DATADIS.md):
+  #   termino_potencia_eur_kw_dia: [{p1: 0.0, p2: 0.0}, {desde: 2027-01-01, p1: 0.0, p2: 0.0}]
   # otros_eur_dia: 0.0                               # alquiler del contador y bono social, € al día
 
 # Gasto de gas en Consumo (docs/GAS.md). Solo con NETATMO_CLIENT_ID, NETATMO_CLIENT_SECRET y NETATMO_REFRESH_TOKEN
@@ -243,3 +248,6 @@ pantalla:
   noche: "23:30-7:00"
   brillo_noche: 10          # brillo de la tablet de noche (Fully Kiosk: 0 a 255)
   apagar_tras_min: 10       # de noche, sin movimiento ni toques, apaga la pantalla tras estos minutos (0: nunca)
+  # «Al trabajo» en Hoy: solo en días laborables (sin festivos de Madrid) y en esta franja; el resto del tiempo, en su
+  # sitio sale lo próximo del menú. «siempre» para que no se quite nunca.
+  trayecto: "5:00-14:00"

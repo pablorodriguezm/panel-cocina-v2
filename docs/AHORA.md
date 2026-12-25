@@ -10,7 +10,7 @@ algo? Por eso cada chip tiene un color:
 |---|---|---|
 | Rojo | Algo va mal | 🔋 «Tesla al 22 % y sin enchufar» |
 | Verde | Algo ha terminado | 🍽️ «Lavavajillas terminado, hace 12 min» |
-| Ámbar | Algo está a punto | ⚡ «Luz barata en 10 min para lavavajillas y lavadora: 14:00–16:00» · ☔ «Lluvia a las 18:00 (70 %): paraguas» |
+| Ámbar | Algo está a punto | ⚡ «Luz barata en 10 min para lavavajillas y lavadora: 14:00–16:00» · ☔ «Lluvia a las 18:00 (70 %): paraguas» · 🔧 «Filtro de la campana: toca hoy» |
 
 Mientras un chip está vigente sale **siempre**, en Hoy y en el bloqueo, con el texto entero (baja de línea si no cabe;
 nada se corta con «…»). Con avisos, el reloj del bloqueo se encoge para que quepan sin tapar los avatares.
@@ -23,7 +23,7 @@ mantenimiento, que van debajo, en «Para revisar»). En la lista, cada chip tien
 - **Ya lo he visto**, solo en los de «ha terminado»: lo quita para todos. Si nadie lo hace, se van solos a las 3 horas
   (o al abrir la puerta, con Home Connect).
 
-Los demás («termina a las…», luz barata, lluvia, coche) no se pueden quitar: se van cuando dejan de aplicar.
+Los demás («termina a las…», luz barata, lluvia, coche, mantenimiento) no se pueden quitar: se van cuando dejan de aplicar.
 
 ## Cuándo sale cada uno
 
@@ -33,6 +33,8 @@ Los demás («termina a las…», luz barata, lluvia, coche) no se pueden quitar
   lavavajillas o la lavadora hasta 15 minutos después. El del coche no, que ya lo programa el cargador. Si los dos
   tramos empiezan a la vez, van en un solo chip.
 - **Lluvia:** la primera hora de las próximas `lluvia.horas` (12) con probabilidad de al menos `lluvia.umbral` (60 %).
+- **Mantenimiento:** lo de la tarjeta de Tareas que ya toca, hasta que se hace o se pospone
+  ([MANTENIMIENTO.md](MANTENIMIENTO.md)). Varias cosas van en un solo chip.
 - **Electrodomésticos Bosch:** con Home Connect, «termina a las…», «ha terminado» (hasta abrir la puerta), «el horno
   ya está a 180°» y los errores, con el estado exacto del aparato ([BOSCH.md](BOSCH.md)). Un aparato que va por Home
   Connect no usa su potencia de `ciclos`, salvo si Home Assistant no contesta.

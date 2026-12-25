@@ -7,7 +7,7 @@ Solo sale lo que aplica ahora; sin nada, la franja no ocupa sitio. Cada chip es
 - quitable: si se puede dar por visto antes de tiempo (solo los «ha terminado»). Tocar un chip ya no lo quita: abre
   la lista de «Ahora importa» con el texto entero, y ahí está «Ya lo he visto». Mientras está vigente, sale siempre.
 
-Usa solo lo que el panel ya tiene (luz, coche, tiempo), los electrodomésticos Bosch de Home Connect (app/bosch.py:
+Usa solo lo que el panel ya tiene (luz, coche, tiempo, mantenimiento de la casa), los electrodomésticos Bosch de Home Connect (app/bosch.py:
 en marcha, terminado, error, horno precalentado) y, para los aparatos que no van por Home Connect, la potencia de
 `ahora.ciclos` que lee el servidor cada 30 s.
 """
@@ -202,9 +202,10 @@ QUITABLES = ("ciclo:", "bosch:fin:")
 
 
 def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | None, cycles: Cycles,
-          bosch=None) -> list[dict]:
+          bosch=None, maintenance: list[dict] | None = None) -> list[dict]:
     """`bosch`: los electrodomésticos de Home Connect (app/bosch.py). Un aparato que se sigue por Home Connect no se
-    repite con su potencia de `ahora.ciclos` (la potencia queda de reserva si Home Connect no contesta)."""
+    repite con su potencia de `ahora.ciclos` (la potencia queda de reserva si Home Connect no contesta).
+    `maintenance`: lo que ya toca de app/mantenimiento.py, al final."""
     cycle_chips = cycles.chips(now)
     if bosch is not None:
         from .bosch import _kind
@@ -212,7 +213,7 @@ def build(now: datetime, *, luz: dict | None, car: dict | None, weather: dict | 
         names = {d["entidad"]: d["nombre"] for d in cycle_devices()}
         cycle_chips = [c for c in cycle_chips if _kind(names.get(c["id"].removeprefix("ciclo:"), ""), set())[0] not in covered]
         cycle_chips += bosch.chips(now)
-    chips = low_car(car) + cycle_chips + cheap_window(luz, now) + rain(weather, now)
+    chips = low_car(car) + cycle_chips + cheap_window(luz, now) + rain(weather, now) + (maintenance or [])
     for c in chips:
         c["quitable"] = c["id"].startswith(QUITABLES)
     return sorted(chips, key=lambda c: ORDEN[c["tipo"]])

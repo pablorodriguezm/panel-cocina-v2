@@ -83,8 +83,8 @@ class HomeAssistant:
         r.raise_for_status()
         return {rows[0]["entity_id"]: rows for rows in r.json() if rows and rows[0].get("entity_id")}
 
-    async def calendar(self, entity_id: str, start: datetime, end: datetime) -> list[dict]:
-        r = await self.client.get(f"{self._base}/api/calendars/{entity_id}", headers=self._headers(), timeout=TIMEOUT,
+    async def calendar(self, entity_id: str, start: datetime, end: datetime, timeout=TIMEOUT) -> list[dict]:
+        r = await self.client.get(f"{self._base}/api/calendars/{entity_id}", headers=self._headers(), timeout=timeout,
                                   params={"start": start.isoformat(), "end": end.isoformat()})
         r.raise_for_status()
         return r.json()

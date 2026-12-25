@@ -10,7 +10,8 @@ Nada de esto está decidido. Las ideas que chocan con algo de «Decisiones» en 
 Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 
 **Hechas:** 1 («Ahora importa», `docs/AHORA.md`), 2 (reloj nocturno, `docs/TABLET.md`), 6 (wifi de invitados,
-`docs/WIFI.md`), 10 («Sonando ahora») y 13 (arranque sin servidor, `docs/TABLET.md`).
+`docs/WIFI.md`), 9 (mantenimiento, `docs/MANTENIMIENTO.md`), 10 («Sonando ahora»), 12 (cuentas atrás,
+`docs/CUENTAS-ATRAS.md`) y 13 (arranque sin servidor, `docs/TABLET.md`).
 
 ## Resumen
 
@@ -24,10 +25,10 @@ Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 | 6 | QR de la wifi de invitados (hecha) | 1 | S | — |
 | 7 | Captura mágica (foto → eventos, compra, platos) | 2 | L | Servicio externo de IA |
 | 8 | Modo cocina paso a paso | 2 | M | — |
-| 9 | Mantenimiento de la casa | 2 | M | — |
+| 9 | Mantenimiento de la casa (hecha) | 2 | M | — |
 | 10 | «Sonando ahora» automático (hecha) | 2 | S | — |
 | 11 | Aviso de timbre o de puerta | 2 | M | Si hay timbre en HA |
-| 12 | Cuentas atrás | 2 | S | — |
+| 12 | Cuentas atrás (hecha) | 2 | S | — |
 | 13 | Arranque sin servidor y caché del shell (hecha) | 3 | S | — |
 | 14 | Avisos al momento (SSE) | 3 | M | — |
 | 15 | Toque o desplazamiento en la tablet | 3 | S | — |

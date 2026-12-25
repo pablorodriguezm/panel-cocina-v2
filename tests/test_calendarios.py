@@ -132,3 +132,12 @@ def test_national_holidays_for_the_2_0td_valley():
     assert date(2026, 12, 8) in hs and date(2027, 1, 1) in hs
     assert date(2026, 4, 3) not in hs   # Viernes Santo cambia de fecha: no es valle
     assert date(2026, 5, 15) not in hs  # San Isidro es local
+
+
+@pytest.mark.parametrize("day, expected", [
+    (date(2026, 12, 23), True), (date(2026, 12, 26), False),    # miércoles y sábado
+    (date(2026, 12, 25), False), (date(2026, 11, 9), False),    # Navidad y La Almudena (local), entre semana
+    (date(2030, 1, 2), True),                                   # un año sin festivos en el fichero: solo el fin de semana
+])
+def test_workdays(day, expected):
+    assert calendarios.is_workday(day) is expected

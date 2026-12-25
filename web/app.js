@@ -15,6 +15,7 @@ const state = {
   pending: {}, busy: null, houseError: null, priceTip: {},
   notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null,
            seen: {}, notified: new Set(), fresh: new Set(), toastTimer: null },  // seen: hasta qué nota ha visto cada uno
+  maint: { list: null, max: 80, editing: null, every: null, touched: false, busy: false },  // mantenimiento de la casa
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
   idleMs: 120_000, idleTimer: null,
   importaHidden: new Set(),  // chips de «Ahora importa» quitados al tocarlos, hasta que el servidor los olvide
@@ -226,6 +227,7 @@ function lock() {
   state.list = null;
   closeModal();
   closeNoteForm();
+  closeMaintForm();
   hideNoteToast();
   Object.assign(state.notes, { draft: "", notified: new Set(), fresh: new Set() });  // al volver a entrar, se avisa otra vez
   renderLockNotes();
@@ -237,7 +239,7 @@ function go(view) {
   state.view = view;
   if (view === "casa") { loadHouse(); loadWifi(); }
   if (view === "consumo") loadConsumption();
-  if (view === "tareas") { loadMenu(); loadNotes(); markNotesSeen(); }
+  if (view === "tareas") { loadMenu(); loadNotes(); markNotesSeen(); loadMaint(); }
   else state.notes.fresh.clear();  // el resaltado de las nuevas dura lo que se está en Tareas
   if (view === "tv") loadTV();  // al salir de TV la tele no se para: se queda en pequeño (placePlayer)
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.dataset.view !== view; });
@@ -1464,14 +1466,71 @@ function tapPriceBars(box, id, day) {
   tapBars(box, id, day, (i) => `<small>${barHours(day, i)}</small><b>${euros(day[i].eur_kwh)} €/kWh</b>`);
 }
 
-function renderHoyBottom() {
-  const now = new Date();
-  // Trayecto de quien ha entrado
+// Lo próximo que se come: la comida hasta las 16:00, la cena hasta las 23:00 y, después, la comida de mañana
+function nextMeal(now) {
+  const h = now.getHours(), tomorrow = h >= 23;
+  const m = menuFor(tomorrow ? addDays(now, 1) : now);
+  const k = tomorrow || h < 16 ? "comida" : "cena";
+  if (!m?.[k]) return null;
+  const [, ic, label] = MEALS.find((x) => x[0] === k);
+  return { fecha: m.fecha, nombre: m[k].nombre, label: `${ic} ${label} de ${tomorrow ? "mañana" : "hoy"}` };
+}
+
+// La primera tarjeta de abajo: el trayecto en las mañanas laborables (lo dice el servidor, pantalla.trayecto) y, el
+// resto del tiempo, lo próximo del menú, en grande para leerlo desde los fogones
+function renderCommute(now) {
+  const el = $("commute"), meal = state.home?.trayecto_hoy === false ? nextMeal(now) : null;
+  el.hidden = state.home?.trayecto_hoy === false && !meal;
+  el.onclick = meal ? () => openMeal(meal.fecha) : null;
+  if (meal) {
+    el.setAttribute("style", "--tint:#E8604C");
+    el.innerHTML = `<span class="lbl">${esc(meal.label.toUpperCase())}</span><span class="dish">${esc(meal.nombre)}</span>`;
+    return;
+  }
   const t = state.trips[state.user.id]?.data;
-  $("commute").setAttribute("style", `--tint:${state.user.color}`);
-  $("commute").innerHTML = `<span class="lbl">🚙 AL TRABAJO</span>` + (t
+  el.setAttribute("style", `--tint:${state.user.color}`);
+  el.innerHTML = `<span class="lbl">🚙 AL TRABAJO</span>` + (t
     ? `<span class="big">${t.minutos != null ? Math.round(t.minutos) : "–"} <small>min</small></span><span class="sub">${t.ruta ? "Por " + esc(t.ruta) : ""}</span>`
     : `<span class="sub">${state.trips[state.user.id] ? "Sin trayecto configurado" : "Cargando…"}</span>`);
+}
+
+// Cuentas atrás (docs/CUENTAS-ATRAS.md): los eventos con ⏳. Los días se cuentan aquí, para que cambien a medianoche
+const daysTo = (iso, now) => Math.round((new Date(iso + "T00:00") - startOfDay(now)) / 86_400_000);
+const inDays = (n) => n === 0 ? "Hoy" : n === 1 ? "Mañana" : `${n} días`;
+
+function renderCountdown(now) {
+  const list = (state.home?.cuentas_atras || []).filter((c) => daysTo(c.fecha, now) >= 0);
+  const el = $("countdown");
+  el.hidden = !list.length;
+  if (!list.length) return;
+  const [first, second] = list, n = daysTo(first.fecha, now);
+  el.setAttribute("style", "--tint:#2E8B7A");
+  el.innerHTML = `<span class="lbl">⏳ CUENTA ATRÁS</span>
+    <span class="big">${n > 1 ? `${n} <small>días</small>` : inDays(n)}</span>
+    <span class="sub cd-first">${esc(first.titulo)}</span>
+    ${second ? `<span class="sub">${esc(second.titulo)} · ${inDays(daysTo(second.fecha, now)).toLowerCase()}</span>` : ""}`;
+  el.onclick = () => openCountdowns(list);
+}
+
+function openCountdowns(list) {
+  closeModal();
+  const now = new Date();
+  $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E8B7A");
+  $("modal-cal").textContent = "CUENTA ATRÁS";
+  $("modal-title").textContent = "Lo que está por venir";
+  $("modal-when").textContent = "Los eventos del calendario con ⏳ en el título";
+  $("modal-extra").classList.add("rich");
+  $("modal-extra").innerHTML = `<ul class="items cd-list">${list.map((c) => `<li><div class="grow">${esc(c.titulo)}
+      <small>${esc(new Date(c.fecha + "T12:00").toLocaleDateString(ES, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}${c.hora ? " · " + esc(c.hora) : ""}</small></div>
+      <b>${inDays(daysTo(c.fecha, now))}</b></li>`).join("")}</ul>`;
+  $("modal").hidden = false;
+  $("modal-close").focus();
+}
+
+function renderHoyBottom() {
+  const now = new Date();
+  renderCommute(now);
+  renderCountdown(now);
 
   // Compra
   const [shop] = lists();
@@ -1501,7 +1560,7 @@ function renderHoyBottom() {
 // los «ha terminado», «Ya lo he visto».
 
 const IMPORTA_TINT = { mal: "#D9483B", termino: "#2E9E5B", viene: "#E08A00" };
-const IMPORTA_VISTA = { energia: "Ver en Energía", tiempo: "Ver el tiempo", casa: "Ver en Casa", hoy: "Ver en Hoy" };
+const IMPORTA_VISTA = { energia: "Ver en Energía", tiempo: "Ver el tiempo", casa: "Ver en Casa", hoy: "Ver en Hoy", tareas: "Ver en Tareas" };
 
 // Lo vigente, menos lo que alguien acaba de dar por visto (hasta que el servidor deje de mandarlo)
 function importaList() {
@@ -2740,6 +2799,204 @@ function setupNotes() {
   $("note-text").addEventListener("input", (e) => { state.notes.draft = e.target.value; });
 }
 
+// ---------- Tareas: mantenimiento de la casa (docs/MANTENIMIENTO.md) ----------
+
+// Lo de cada cuánto, en los botones del formulario: [cuántas, unidad, texto]
+const MAINT_EVERY = [[1, "semanas", "1 semana"], [2, "semanas", "2 semanas"], [1, "meses", "1 mes"], [2, "meses", "2 meses"],
+  [3, "meses", "3 meses"], [6, "meses", "6 meses"], [12, "meses", "1 año"], [24, "meses", "2 años"]];
+// Ideas que no están en la lista de partida (app/mantenimiento.yaml); el intervalo es orientativo y se cambia ahí mismo
+const MAINT_IDEAS = [["Descalcificar la cafetera", 3, "meses"], ["Limpiar el horno", 2, "meses"], ["Dar la vuelta al colchón", 6, "meses"]];
+
+// «cada mes», pero «cada 2 meses»
+const everyPhrase = (i) => `cada ${everyText(i).replace(/^1 /, "")}`;
+
+function everyText(i) {
+  const known = MAINT_EVERY.find(([n, u]) => n === i.cada && u === i.unidad);
+  if (known) return known[2];
+  return i.unidad === "meses" && i.cada % 12 === 0 ? `${i.cada / 12} años` : `${i.cada} ${i.unidad}`;
+}
+
+function maintDue(i, now) {
+  const n = daysTo(i.proxima, now);
+  if (n < 0) return `<span class="due late">${n === -1 ? "ayer" : `hace ${-n} días`}</span>`;
+  if (n === 0) return `<span class="due today">hoy</span>`;
+  const d = new Date(i.proxima + "T12:00");
+  return `<span class="due">${n === 1 ? "mañana" : n <= 30 ? `en ${n} días`
+    : esc(d.toLocaleDateString(ES, n < 300 ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" }))}</span>`;
+}
+
+function renderMaint() {
+  const m = state.maint, now = new Date(), list = m.list || [];
+  const late = list.filter((i) => daysTo(i.proxima, now) <= 0).length;
+  const rows = list.map((i) => {
+    const due = daysTo(i.proxima, now) <= 0;
+    return `<li><button class="maint-row" data-maint="${esc(i.id)}"><span class="grow">${esc(i.nombre)} <small>${esc(everyPhrase(i))}</small></span>${maintDue(i, now)}</button>
+      ${due ? `<button class="maint-done" data-done="${esc(i.id)}" ${m.busy ? "disabled" : ""}>Hecho</button>` : ""}</li>`;
+  }).join("");
+  $("maint").innerHTML = head("🔧", "Mantenimiento", "#2E8B7A", (late ? `<span class="pill">${late}</span>` : "")
+    + `<button class="note-new maint-new" id="maint-new">＋ Añadir</button>`)
+    + (m.error ? `<p class="stale">${esc(m.error)}</p>` : "")
+    + `<div class="scroll">${list.length ? `<ul class="items">${rows}</ul>`
+      : `<p class="empty">${m.list ? "Filtros, caldera, revisiones… Añade lo que se repite y el panel avisa cuando toque." : "Cargando…"}</p>`}</div>`;
+  $("maint-new").onclick = () => openMaintForm(null);
+  $("maint").querySelectorAll("[data-maint]").forEach((b) => b.onclick = () => openMaint(b.dataset.maint));
+  $("maint").querySelectorAll("[data-done]").forEach((b) => b.onclick = () => maintDone(b.dataset.done));
+}
+
+async function loadMaint() {
+  try { applyMaint(await getJSON("/api/mantenimiento")); }
+  catch (e) { console.warn(e); }
+}
+
+function applyMaint(d) {
+  Object.assign(state.maint, { list: d.cosas, max: d.max_nombre || 80, error: null });
+  if (state.view === "tareas" && state.user) renderMaint();
+}
+
+// Devuelve null si ha ido bien o el texto del error
+async function maintCall(url, method, body = null) {
+  const m = state.maint;
+  if (m.busy) return "Espera un momento";
+  m.busy = true;
+  let error = null;
+  try {
+    const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
+    const d = await r.json().catch(() => ({}));
+    m.busy = false;
+    if (r.ok) { applyMaint(d); loadHome(); }  // y que el chip de «Ahora importa» salga o se vaya ya
+    else {
+      error = typeof d.detail === "string" ? d.detail : "No se ha podido guardar";
+      if (r.status === 404) loadMaint();      // la han quitado desde otro aparato
+    }
+  } catch (e) { console.warn(e); error = "Sin conexión con el servidor"; }
+  m.busy = false;
+  return error;
+}
+
+// «Hecho», «una semana más», deshacer o quitar; con la ficha abierta, el error sale en ella
+async function maintAction(id, action, method = "POST") {
+  const url = `/api/mantenimiento/${encodeURIComponent(id)}`;
+  const error = await maintCall(action ? `${url}/${action}` : url, method, action === "hecho" ? { usuario: state.user?.id } : null);
+  if (!$("modal").hidden && $("modal").dataset.kind === "mant") {
+    if (error) { $("maint-msg").textContent = error; $("maint-msg").hidden = false; }
+    else if (action === "deshacer") openMaint(id);
+    else closeModal();
+  } else { state.maint.error = error; renderMaint(); }
+  return error;
+}
+
+// Tras «Hecho» desde la lista se abre su ficha: enseña la próxima fecha y deja deshacerlo si ha sido sin querer
+async function maintDone(id) {
+  if (!await maintAction(id, "hecho") && state.user && state.view === "tareas") openMaint(id);
+}
+
+function openMaint(id) {
+  const i = (state.maint.list || []).find((x) => x.id === id);
+  if (!i) return;
+  closeModal();
+  const now = new Date(), n = daysTo(i.proxima, now), last = i.hechos[i.hechos.length - 1];
+  const day = (iso, extra = {}) => new Date(iso + "T12:00").toLocaleDateString(ES, { day: "numeric", month: "long", year: "numeric", ...extra });
+  const doneToday = last && last.fecha === dayKey(now);
+  const recent = last && daysTo(last.fecha, now) >= -7;  // después ya no es un error que deshacer
+  $("modal").dataset.kind = "mant";
+  $("modal").querySelector(".modal-card").setAttribute("style", "--event:#2E8B7A");
+  $("modal-cal").textContent = "MANTENIMIENTO";
+  $("modal-title").textContent = i.nombre;
+  $("modal-when").textContent = `${everyPhrase(i).replace("c", "C")} · ${n < 0 ? "tocaba" : n === 0 ? "toca hoy," : "toca"} el ${day(i.proxima, { weekday: "long" })}`;
+  const who = (h) => state.users.find((u) => u.id === h.usuario)?.nombre;
+  const times = i.hechos.slice(-3).reverse().map((h) => `<li>${h.fecha === dayKey(now) ? "Hoy" : esc(day(h.fecha))}${who(h) ? ` · ${esc(who(h))}` : ""}</li>`).join("");
+  $("modal-extra").classList.add("rich");
+  // De dónde sale el plazo y si la fecha la puso el panel a ojo, en las cosas de la lista de partida
+  const note = i.nota ? `<p class="maint-note">${esc(i.nota)}</p>` : "";
+  const guess = i.estimada === i.proxima ? `<p class="maint-note"><b>Fecha estimada.</b> Si sabes cuándo se hizo la última vez, cámbiala.</p>` : "";
+  $("modal-extra").innerHTML = `${note}${guess}<p class="imp-h">Últimas veces</p>${times ? `<ul class="av-list">${times}</ul>` : `<p class="empty">Aún no se ha apuntado ninguna.</p>`}
+    <div class="imp-acts">${doneToday ? "" : `<button class="k-btn main maint-main" data-act="hecho">Hecho hoy</button>`}
+      ${recent ? `<button class="k-btn" data-act="deshacer">Deshacer «Hecho»</button>` : ""}
+      ${n <= 7 ? `<button class="k-btn" data-act="posponer">Una semana más</button>` : ""}
+      <button class="k-btn" data-edit>Cambiar</button><button class="k-btn maint-del" data-remove>Quitar</button></div>
+    <p class="note-error" id="maint-msg" hidden></p>`;
+  const extra = $("modal-extra");
+  extra.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => maintAction(id, b.dataset.act));
+  extra.querySelector("[data-edit]").onclick = () => { closeModal(); openMaintForm(i); };
+  // Quitar pide un segundo toque, como en las notas
+  extra.querySelector("[data-remove]").onclick = (e) => {
+    if (e.target.dataset.sure) { maintAction(id, "", "DELETE"); return; }
+    e.target.dataset.sure = "1";
+    e.target.textContent = "¿Quitar?";
+    setTimeout(() => { delete e.target.dataset.sure; e.target.textContent = "Quitar"; }, 4000);
+  };
+  $("modal").hidden = false;
+  $("modal-close").focus();
+}
+
+function maintNext([n, unit]) {
+  const now = new Date();
+  if (unit === "semanas") return dayKey(addDays(now, 7 * n));
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + n + 1, 0).getDate();
+  return dayKey(new Date(now.getFullYear(), now.getMonth() + n, Math.min(now.getDate(), lastDay)));
+}
+
+function paintMaintForm() {
+  const m = state.maint, used = new Set((m.list || []).map((i) => i.nombre.toLowerCase()));
+  // Un intervalo que no está en los botones (puesto por la API) sale como uno más
+  const options = MAINT_EVERY.some(([n, u]) => n === m.every[0] && u === m.every[1]) ? MAINT_EVERY
+    : [...MAINT_EVERY, [...m.every, everyText({ cada: m.every[0], unidad: m.every[1] })]];
+  $("maint-every").innerHTML = options.map(([n, u, t]) => {
+    const on = n === m.every[0] && u === m.every[1];
+    return `<button type="button" class="t-name${on ? " on" : ""}" data-n="${n}" data-u="${u}" aria-pressed="${on}">${t}</button>`;
+  }).join("");
+  $("maint-every").querySelectorAll("button").forEach((b) => b.onclick = () => setMaintEvery([+b.dataset.n, b.dataset.u]));
+  const ideas = m.editing ? [] : MAINT_IDEAS.filter(([name]) => !used.has(name.toLowerCase()));
+  $("maint-ideas").hidden = !ideas.length;
+  $("maint-ideas").innerHTML = ideas.map(([name], i) => `<button type="button" class="maint-idea" data-i="${i}">${name}</button>`).join("");
+  $("maint-ideas").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const [name, n, u] = ideas[+b.dataset.i];
+    $("maint-name").value = name;
+    setMaintEvery([n, u]);
+  });
+}
+
+function setMaintEvery(every) {
+  state.maint.every = every;
+  if (!state.maint.touched) $("maint-next").value = maintNext(every);  // la fecha elegida a mano no se toca
+  paintMaintForm();
+}
+
+function openMaintForm(item) {
+  const m = state.maint;
+  Object.assign(m, { editing: item?.id || null, touched: Boolean(item) });
+  $("maint-title").textContent = item ? "Cambiar" : "Mantenimiento nuevo";
+  $("maint-name").value = item?.nombre || "";
+  $("maint-name").maxLength = m.max;
+  if (item) $("maint-next").value = item.proxima;
+  setMaintEvery(item ? [item.cada, item.unidad] : [3, "meses"]);
+  $("maint-error").hidden = true;
+  $("maint-modal").hidden = false;
+}
+
+function closeMaintForm() {
+  $("maint-modal").hidden = true;
+  if ($("maint-form").contains(document.activeElement)) document.activeElement.blur();
+}
+
+async function saveMaint() {
+  const m = state.maint;
+  const body = { nombre: $("maint-name").value.trim(), cada: m.every[0], unidad: m.every[1], proxima: $("maint-next").value };
+  $("maint-save").disabled = true;
+  const error = await maintCall(m.editing ? `/api/mantenimiento/${encodeURIComponent(m.editing)}` : "/api/mantenimiento",
+    m.editing ? "PUT" : "POST", body);
+  $("maint-save").disabled = false;
+  if (error) { $("maint-error").textContent = error; $("maint-error").hidden = false; return; }
+  closeMaintForm();
+}
+
+function setupMaint() {
+  $("maint-form").addEventListener("submit", (e) => { e.preventDefault(); saveMaint(); });
+  $("maint-cancel").addEventListener("click", closeMaintForm);
+  $("maint-modal").addEventListener("click", (e) => { if (e.target === $("maint-modal")) closeMaintForm(); });
+  $("maint-next").addEventListener("input", () => { state.maint.touched = true; });
+}
+
 // ---------- Pintar ----------
 
 function render() {
@@ -2755,7 +3012,7 @@ function render() {
     case "casa": renderHouse(); break;
     case "energia": renderEnergy(); renderNextDays(); renderHeatCost(); renderCar(); renderTrips(); break;
     case "consumo": renderConsumption(); break;
-    case "tareas": renderLists(); renderMenuList(); renderNotes(); break;
+    case "tareas": renderLists(); renderMenuList(); renderNotes(); renderMaint(); break;
     case "tv": if (!state.tv.current) renderTV(); break;
   }
 }
@@ -2821,8 +3078,9 @@ async function start() {
   setupRail();
   $("modal-close").addEventListener("click", closeModal);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeNoteForm(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeNoteForm(); closeMaintForm(); } });
   setupNotes();
+  setupMaint();
   setupNight();
   registerShell();
   tick();
@@ -2849,7 +3107,7 @@ async function start() {
   loadGuests();
   setInterval(loadGuests, 6_000);  // invitados esperando en el portal de UniFi: también en el bloqueo
   setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
-  setInterval(() => { loadHome(); if (state.user) loadTrips(); }, REFRESH_MS);
+  setInterval(() => { loadHome(); if (state.user) loadTrips(); if (state.user && state.view === "tareas") loadMaint(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo
   loadKitchen();

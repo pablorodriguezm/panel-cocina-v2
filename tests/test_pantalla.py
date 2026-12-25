@@ -32,3 +32,16 @@ def test_night_window_crossing_midnight_and_limits(cfg):
 def test_bad_night_window_turns_it_off(cfg, raw):
     assert cfg(f"pantalla: {{noche: {raw}, brillo_noche: mucho}}\n") == {
         "volver_al_bloqueo_s": 120, "modo_oscuro": "auto", "noche": None, "brillo_noche": 10, "apagar_tras_min": 10}
+
+
+def test_commute_only_on_workday_mornings(cfg):
+    cfg("usuarios: []\n")
+    assert config.shows_commute(8 * 60, True) and config.shows_commute(5 * 60, True)
+    assert not config.shows_commute(14 * 60, True) and not config.shows_commute(4 * 60, True)
+    assert not config.shows_commute(8 * 60, False)
+    cfg('pantalla: {trayecto: "20:00-6:00"}\n')                   # turno de noche: la franja cruza la medianoche
+    assert config.shows_commute(23 * 60, True) and config.shows_commute(60, True) and not config.shows_commute(12 * 60, True)
+    cfg("pantalla: {trayecto: Siempre}\n")
+    assert config.shows_commute(23 * 60, False)
+    cfg("pantalla: {trayecto: mal}\n")                            # mal escrito: la franja de siempre
+    assert config.shows_commute(8 * 60, True) and not config.shows_commute(20 * 60, True)

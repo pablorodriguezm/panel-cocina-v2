@@ -93,19 +93,34 @@ def _minutes(text: str) -> int:
     return (h * 60 + m) % (24 * 60)
 
 
+def _span(raw) -> tuple[int, int] | None:
+    """«23:30-7:00» → minutos desde las 00:00 (inicio, fin), o None si falta o está mal escrito."""
+    if not isinstance(raw, str) or "-" not in raw:
+        return None
+    try:
+        start, end = (_minutes(x) for x in raw.split("-", 1))
+    except ValueError:
+        return None
+    return (start, end) if start != end else None
+
+
+def shows_commute(minute: int, workday: bool) -> bool:
+    """Si toca enseñar «Al trabajo» en Hoy: los laborables en la franja `pantalla.trayecto` («5:00-14:00» si no se
+    dice otra). Con «siempre», todos los días y a todas horas, como antes."""
+    raw = (load().get("pantalla") or {}).get("trayecto")
+    if str(raw).strip().lower() == "siempre":
+        return True
+    start, end = _span(raw) or (5 * 60, 14 * 60)
+    return workday and (start <= minute < end if start < end else minute >= start or minute < end)
+
+
 def screen() -> dict:
     """Ajustes de pantalla para la tablet (sección «pantalla»). «noche: 23:30-7:00» enciende el reloj nocturno
     (docs/TABLET.md); sin ella, o mal escrita, no hay noche: None. Minutos desde las 00:00."""
     p = load().get("pantalla") or {}
     mode = str(p.get("modo_oscuro", "auto")).lower()
-    night = None
-    raw = p.get("noche")
-    if isinstance(raw, str) and "-" in raw:
-        try:
-            start, end = (_minutes(x) for x in raw.split("-", 1))
-            night = {"desde": start, "hasta": end} if start != end else None
-        except ValueError:
-            night = None
+    span = _span(p.get("noche"))
+    night = {"desde": span[0], "hasta": span[1]} if span else None
 
     def num(key, default, lo, hi):
         try:

@@ -107,6 +107,27 @@ async def calendar_events() -> list[dict]:
     ]
 
 
+def countdowns(target) -> None:
+    """Dos cuentas atrás de ejemplo, por el mismo camino que las de verdad (con su ⏳ en el título)."""
+    from . import cuentas
+    today = _now().date()
+    day = lambda n: (today + timedelta(days=n)).isoformat()  # noqa: E731
+    target.items = cuentas.build([
+        {"summary": "⏳ Viaje a Lisboa", "start": {"date": day(12)}, "end": {"date": day(16)}},
+        {"summary": "Aniversario ⏳", "start": {"date": day(47)}, "end": {"date": day(48)}},
+    ], today, cuentas.marks())
+
+
+def maintenance(store) -> None:
+    """La lista de partida con una cosa ya pasada, solo si no hay nada guardado de una demo anterior."""
+    if store.path.exists():
+        return
+    today = _now().date()
+    store.seed(today)
+    store.items[0].update(proxima=(today - timedelta(days=3)).isoformat(),
+                          hechos=[{"fecha": (today - timedelta(days=34)).isoformat(), "usuario": "pablo", "tocaba": None}])
+
+
 def reminders() -> dict:
     import time
     item = lambda t, n=None, v=None: {"titulo": t, "notas": n, "vence": v}  # noqa: E731
