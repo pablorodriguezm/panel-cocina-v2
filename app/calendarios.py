@@ -113,6 +113,11 @@ def national_holidays() -> frozenset[date]:
     return frozenset(out)
 
 
+def is_workday(day: date) -> bool:
+    """De lunes a viernes y sin ser festivo en Madrid (nacional, de la Comunidad o local)."""
+    return day.weekday() < 5 and day.isoformat() not in {str(h["fecha"]) for h in holidays_file().get(str(day.year)) or []}
+
+
 def missing_holiday_years(now: datetime) -> list[int]:
     """Años que el panel enseña y que aún no están en festivos.yaml (para /api/salud)."""
     start, end = window(now)

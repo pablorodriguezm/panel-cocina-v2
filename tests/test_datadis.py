@@ -155,14 +155,14 @@ def test_the_bill_of_27_11_2026_comes_out(cfg):
     (5 céntimos menos porque el bono social también paga impuesto eléctrico)."""
     write_cfg(cfg, "datadis: {termino_potencia_eur_kw_dia: {p1: 0.084432, p2: 0.001988}, otros_eur_dia: 0.051318}\n")
     energy = 91.56 * calefaccion.electricity_with_taxes(1.0)
-    b = datadis.bill({"eur": energy, "dias": 29, "kwh": 556}, 29, {"p1": 4.5, "p2": 7.0})
+    b = datadis.bill({"eur": energy, "dias": 29, "kwh": 556}, date(2026, 10, 26), date(2026, 11, 23), {"p1": 4.5, "p2": 7.0})
     assert b["completo"] and abs(b["eur"] - 132.83) < 0.10
 
 
 def test_bill_estimate_with_fixed_terms(cfg):
     write_cfg(cfg, "datadis: {termino_potencia_eur_kw_dia: {p1: 0.1, p2: 0.01}, otros_eur_dia: 0.03}\n")
     t = calefaccion.cfg()
-    b = datadis.bill({"eur": 10.0, "dias": 10, "kwh": 100}, 30, {"p1": 4.5, "p2": 7})
+    b = datadis.bill({"eur": 10.0, "dias": 10, "kwh": 100}, date(2026, 11, 1), date(2026, 11, 30), {"p1": 4.5, "p2": 7})
     fixed = (0.1 * 4.5 + 0.01 * 7) * 30 * (1 + float(t["impuesto_electrico"]))
     assert b["energia"] == 30.0
     assert b["fijos"] == round((fixed + 0.9) * (1 + float(t["iva"])), 2)
@@ -274,3 +274,28 @@ def test_nothing_without_credentials(tmp_path, monkeypatch):
     monkeypatch.delenv("DATADIS_CLAVE")
     d = make(tmp_path, fake_api([]))
     assert not d.due() and d.view() is None
+
+
+def test_bill_across_new_year_uses_each_day_its_price(cfg):
+    """La factura del 25/12 al 24/01: 7 días con el precio de 2026 y 24 con el de 2027."""
+    write_cfg(cfg, """datadis:
+  termino_potencia_eur_kw_dia:
+    - {desde: 2027-01-01, p1: 0.2, p2: 0.02}
+    - {p1: 0.1, p2: 0.01}
+  otros_eur_dia:
+    - {eur: 0.03}
+    - {desde: 2027-01-01, eur: 0.05}
+""")
+    power = {"p1": 4.5, "p2": 7.0}
+    fixed, other = datadis.fixed_terms(date(2026, 12, 25), date(2027, 1, 24), power)
+    assert fixed == pytest.approx(7 * (0.1 * 4.5 + 0.01 * 7) + 24 * (0.2 * 4.5 + 0.02 * 7))
+    assert other == pytest.approx(7 * 0.03 + 24 * 0.05)
+    # La anterior no cambia al añadir el precio nuevo
+    assert datadis.fixed_terms(date(2026, 11, 25), date(2026, 12, 24), power)[0] == pytest.approx(30 * (0.1 * 4.5 + 0.01 * 7))
+
+
+def test_no_bill_without_a_price_for_every_day(cfg):
+    write_cfg(cfg, "datadis: {termino_potencia_eur_kw_dia: [{desde: 2027-01-01, p1: 0.2, p2: 0.02}]}\n")
+    total, power = {"eur": 10.0, "dias": 10, "kwh": 100}, {"p1": 4.5, "p2": 7.0}
+    assert datadis.bill(total, date(2026, 12, 25), date(2027, 1, 24), power) is None
+    assert datadis.bill(total, date(2027, 1, 25), date(2027, 2, 24), power) is not None

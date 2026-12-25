@@ -33,13 +33,31 @@ Con los términos fijos en config.yaml, cada bloque dice además la factura ente
   aquí va en `otros_eur_dia`, sin él.
 - **Factura en curso: «≈ X € al cierre».** La energía de los días que van, llevada a todo el periodo, más los fijos.
 
-Los términos fijos están en la página 2 de la factura («Desglose») y cambian cada año, normalmente en enero:
+Los términos fijos están en la página 2 de la factura («Desglose»):
 
 | Clave | Qué sumar de la factura |
 |---|---|
 | `termino_potencia_eur_kw_dia.p1` | Peajes potencia P1 + cargos potencia P1 + margen de comercialización fijo (€/kW día) |
 | `termino_potencia_eur_kw_dia.p2` | Peajes potencia P2 + cargos potencia P2 (€/kW día) |
 | `otros_eur_dia` | Bono social (€/día) + alquiler del contador (€/día) |
+
+### Al cambiar de precio, normalmente en enero
+
+No borres el precio viejo: añade el nuevo con la fecha desde la que vale. Cada día se cuenta con el suyo, así que la
+factura que empieza en diciembre y acaba en enero sale bien, y la anterior no cambia.
+
+```yaml
+datadis:
+  termino_potencia_eur_kw_dia:
+    - {p1: 0.084432, p2: 0.001988}                      # sin «desde»: el que valía hasta ahora
+    - {desde: 2027-01-01, p1: 0.0, p2: 0.0}             # el nuevo, de la primera factura de 2027
+  otros_eur_dia:
+    - {eur: 0.051318}
+    - {desde: 2027-01-01, eur: 0.0}
+```
+
+Un solo valor, como hasta ahora, sigue valiendo para todas las fechas. Si a un periodo le falta el precio de algún día,
+no sale su factura estimada.
 
 ## Potencia máxima
 

@@ -1,7 +1,7 @@
 """Panel de cocina: API de solo lectura para la tablet y la propia web.
 
 GET  /api/hogar           → lo común: tiempo, luz (y si calentar con gas o aire), calendario (y festivos, F1 y fútbol),
-                            recordatorios, coche y «Ahora importa» (docs/AHORA.md)
+                            recordatorios, coche, cuentas atrás y «Ahora importa» (docs/AHORA.md)
 POST /api/ahora/visto     → «Ya lo he visto» de un chip de «Ahora importa» con quitable (los «ha terminado») {id}
 GET  /api/wifi            → QR de la wifi de invitados (docs/WIFI.md); 404 si no está configurada
 GET  /api/wifi/invitados  → quién espera en el portal de UniFi; POST /api/wifi/invitados/{id}/autorizar lo deja entrar
@@ -25,6 +25,9 @@ DELETE /api/cocina/temporizadores/{id}     → lo quita (o lo para si está sona
 POST /api/cocina/fogon/visto               → la tablet deja de sonar por el aviso actual del fogón
 GET  /api/notas           → el tablón de notas de Tareas; POST {texto, autor, color} deja una, DELETE /api/notas/{id} la quita
 POST /api/notas/vistas    → quien ha entrado ha visto las notas {usuario, hasta}: ya no se le avisa de ellas
+GET  /api/mantenimiento   → lo que se repite en casa (docs/MANTENIMIENTO.md); POST {nombre, cada, unidad, proxima} añade una
+PUT/DELETE /api/mantenimiento/{id} → la cambia o la quita
+POST /api/mantenimiento/{id}/{hecho|deshacer|posponer} → hecho hoy {usuario}, quitar la última vez o una semana más
 POST /api/copias/ok       → el stack «copias» avisa de que la copia de seguridad ha terminado (X-Panel-Token)
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
@@ -55,7 +58,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, datadis, gas, hogar, hogar_api, iptv, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, cuentas, datadis, gas, hogar, hogar_api, iptv, mantenimiento, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -85,6 +88,7 @@ async def lifespan(_: FastAPI):
     state["marks"] = reminders.Marks()
     state["backups"] = copias.Store()
     state["notes"] = notas.Store()
+    state["maintenance"] = mantenimiento.Store()
     state["tv"] = tv.TV(client)
     state["iptv"] = iptv.IPTV(client, state["tv"])
     state["podcasts"] = podcasts.Overcast()
@@ -127,6 +131,12 @@ async def lifespan(_: FastAPI):
     if DEMO:
         demo.outlook(state["outlook"], await demo.prices())
     outlook_task = asyncio.create_task(state["outlook"].run()) if not DEMO else None
+    # Cuentas atrás: un año de calendario, en segundo plano para que una consulta larga no retrase lo demás
+    state["countdowns"] = cuentas.Countdowns(ha)
+    if DEMO:
+        demo.countdowns(state["countdowns"])
+        demo.maintenance(state["maintenance"])
+    countdown_task = asyncio.create_task(state["countdowns"].run()) if state["countdowns"].configured() and not DEMO else None
     # Temporizadores y fogón olvidado: cada 30 s, también con la tablet bloqueada (en la demo, sin Home Assistant)
     state["kitchen"] = cocina.Kitchen(None if DEMO else ha)
     kitchen_task = asyncio.create_task(state["kitchen"].run())
@@ -188,6 +198,8 @@ async def lifespan(_: FastAPI):
         datadis_task.cancel()
     if gas_task:
         gas_task.cancel()
+    if countdown_task:
+        countdown_task.cancel()
     charger_task.cancel()
     kitchen_task.cancel()
     if outlook_task:
@@ -272,7 +284,10 @@ async def home():
         "coche": car,
         "cargador": state["charger"].view(),
         "avisos": await _alerts(),
-        "importa": ahora.build(now, luz=luz["data"], car=car["data"], weather=weather["data"], cycles=state["cycles"], bosch=state["bosch"]),
+        "cuentas_atras": state["countdowns"].view(),
+        "trayecto_hoy": config.shows_commute(now.hour * 60 + now.minute, calendarios.is_workday(now.date())),
+        "importa": ahora.build(now, luz=luz["data"], car=car["data"], weather=weather["data"], cycles=state["cycles"], bosch=state["bosch"],
+                               maintenance=mantenimiento.chips(state["maintenance"], now.date())),
     }
 
 
@@ -438,6 +453,7 @@ async def health():
         out[key] = {"ok": not c["stale"] and c["data"] is not None, "error": c["error"], "updated": c["updated"]}
     out["recordatorios"] = {l["nombre"]: {"elementos": len(l["items"]), "updated": l["updated"]}
                             for l in state["reminders"].view(config.reminder_lists())}
+    out["cuentas_atras"] = state["countdowns"].status()
     out["menu_a_la_compra"] = state["menu"].status()
     out["compra_marcados"] = state["marks"].status()
     out["calendarios_extra"] = (await state["extra"].get())["fuentes"]
@@ -689,6 +705,76 @@ async def notes_remove(note_id: str):
     except KeyError:
         raise HTTPException(404, "No existe esa nota")
     return state["notes"].view()
+
+
+def _today() -> date:
+    return datetime.now(config.zone()).date()
+
+
+async def _body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "El cuerpo no es JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Se esperaba un objeto")
+    return body
+
+
+@app.get("/api/mantenimiento")
+async def maintenance_view():
+    return state["maintenance"].view()
+
+
+@app.post("/api/mantenimiento")
+async def maintenance_add(request: Request):
+    b = await _body(request)
+    try:
+        state["maintenance"].add(b.get("nombre"), b.get("cada"), b.get("unidad"), b.get("proxima"), _today())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return state["maintenance"].view()
+
+
+@app.put("/api/mantenimiento/{item_id}")
+async def maintenance_edit(item_id: str, request: Request):
+    b = await _body(request)
+    try:
+        state["maintenance"].edit(item_id, b.get("nombre"), b.get("cada"), b.get("unidad"), b.get("proxima"), _today())
+    except KeyError:
+        raise HTTPException(404, "Ya no está en la lista")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return state["maintenance"].view()
+
+
+@app.delete("/api/mantenimiento/{item_id}")
+async def maintenance_remove(item_id: str):
+    try:
+        state["maintenance"].remove(item_id)
+    except KeyError:
+        raise HTTPException(404, "Ya no está en la lista")
+    return state["maintenance"].view()
+
+
+@app.post("/api/mantenimiento/{item_id}/{action}")
+async def maintenance_action(item_id: str, action: str, request: Request):
+    """«hecho» {usuario}: hecho hoy; «deshacer»: quita la última vez; «posponer»: una semana más."""
+    store = state["maintenance"]
+    try:
+        if action == "hecho":
+            store.done(item_id, (await _body(request)).get("usuario"), _today())
+        elif action == "deshacer":
+            store.undo(item_id)
+        elif action == "posponer":
+            store.postpone(item_id, _today())
+        else:
+            raise HTTPException(404, "Orden desconocida")
+    except KeyError:
+        raise HTTPException(404, "Ya no está en la lista")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return store.view()
 
 
 @app.post("/api/copias/ok")

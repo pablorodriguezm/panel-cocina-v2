@@ -51,7 +51,10 @@
         <div class="importa" id="importa" hidden></div>
         <div class="week" id="week"></div>
         <div class="hoy-bottom">
+          <!-- «Al trabajo» en las mañanas laborables; si no, lo próximo del menú -->
           <article class="card mini" id="commute"></article>
+          <!-- Cuentas atrás: los eventos del calendario con ⏳ (docs/CUENTAS-ATRAS.md) -->
+          <article class="card mini" id="countdown" hidden></article>
           <article class="card mini" id="shop-mini"></article>
           <article class="card mini" id="energy-mini"></article>
           <!-- «Sonando ahora»: sale cuando el Echo de la cocina suena y se va al parar -->
@@ -130,7 +133,11 @@
             <article class="card fill" id="notes"></article>
           </div>
           <article class="card fill" id="menu-list"></article>
-          <article class="card fill" id="shopping"></article>
+          <div class="col">
+            <article class="card fill" id="shopping"></article>
+            <!-- Lo que se repite en casa: filtros, caldera… (docs/MANTENIMIENTO.md) -->
+            <article class="card fill" id="maint"></article>
+          </div>
         </div>
       </div>
     </div>
@@ -185,6 +192,25 @@
         </div>
       </div>
       <p class="note-error" id="note-error" hidden></p>
+    </form>
+  </div>
+
+  <!-- Mantenimiento: añadir o cambiar una cosa. También arriba, por el teclado -->
+  <div class="modal top" id="maint-modal" hidden>
+    <form class="modal-card maint-form" id="maint-form" role="dialog" aria-modal="true" aria-labelledby="maint-title" autocomplete="off">
+      <h2 id="maint-title">Mantenimiento</h2>
+      <input type="text" id="maint-name" placeholder="Filtro de la campana…" aria-label="Qué hay que hacer">
+      <div class="maint-chips" id="maint-ideas"></div>
+      <p class="maint-lbl">Se repite cada</p>
+      <div class="maint-chips" id="maint-every"></div>
+      <div class="note-tools">
+        <label class="maint-date">La próxima, el <input type="date" id="maint-next" required></label>
+        <div class="note-actions">
+          <button type="button" class="note-cancel" id="maint-cancel">Cancelar</button>
+          <button type="submit" class="note-save maint-save" id="maint-save">Guardar</button>
+        </div>
+      </div>
+      <p class="note-error" id="maint-error" hidden></p>
     </form>
   </div>
 

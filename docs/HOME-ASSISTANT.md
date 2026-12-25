@@ -47,6 +47,15 @@ cambian según la integración y el nombre del coche: míralos en Ajustes → Di
 Integración **Waze Travel Time**, una por persona: origen casa, destino su trabajo. Cada una crea un sensor en minutos
 (p. ej. `sensor.trayecto_pablo`), que va en `usuarios[].trayecto`. El panel enseña los minutos y la ruta.
 
+En **Hoy** la tarjeta «Al trabajo» sale solo de lunes a viernes, sin contar los festivos de Madrid, de 5:00 a 14:00. El
+resto del tiempo, en su sitio está lo próximo del menú (la comida, la cena o la comida de mañana). En **Energía** los
+trayectos de los dos están siempre. La franja se cambia en config.yaml:
+
+```yaml
+pantalla:
+  trayecto: "5:00-14:00"   # o «siempre», para que no se quite nunca
+```
+
 ## Calefacción y temperaturas (vista Casa)
 
 Integración **Netatmo**: el termostato (la caldera) y cada válvula salen como un `climate.*` por habitación. Van en
