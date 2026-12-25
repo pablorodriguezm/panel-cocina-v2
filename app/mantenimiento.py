@@ -87,15 +87,17 @@ class Store:
 
     def seed(self, today: date) -> None:
         """La lista de partida, solo si aún no hay fichero: si se vacía desde el panel, no vuelve. `estimada` guarda la
-        fecha puesta a ojo, para avisar de ello en la ficha mientras siga siendo esa."""
+        fecha puesta a ojo, para avisar de ello en la ficha mientras siga siendo esa; las que se saben, no la llevan."""
         if self.path.exists():
             return
         for i in yaml.safe_load(INICIAL.read_text(encoding="utf-8")):
             day = date.fromisoformat(str(i["proxima"]))
-            while day < today:
+            guess = i.get("estimada", True)
+            while guess and day < today:
                 day = add_interval(day, i["cada"], i["unidad"])
             fields = _fields(i["nombre"], i["cada"], i["unidad"], day, today)
-            self.items.append({"id": secrets.token_hex(4), **fields, "hechos": [], "nota": i["nota"], "estimada": fields["proxima"]})
+            self.items.append({"id": secrets.token_hex(4), **fields, "hechos": [], "nota": i["nota"],
+                               "estimada": fields["proxima"] if guess else None})
         self._save()
 
     def _get(self, item_id: str) -> dict:

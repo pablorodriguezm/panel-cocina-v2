@@ -20,12 +20,13 @@ La primera vez que arranca, el panel pone la lista de `app/mantenimiento.yaml`, 
 | Tesla: rotar los neumáticos | 1 año | [Tesla](https://www.tesla.com/ownersmanual/modely/en_eu/GUID-E95DAAD9-646E-4249-9930-B109ED7B1D91.html): cada 10.000 km. El año es una estimación |
 | Tesla: filtro del habitáculo | 2 años | [Tesla](https://www.tesla.com/es_es/support/vehicle-maintenance) |
 | Tesla: líquido de frenos | 4 años | Tesla: comprobarlo |
+| Tesla: pasar la ITV | 2 años | RD 920/2017: la primera, a los 4 años de matricularlo; cada 2 hasta que cumple 10 y después cada año |
 | Purgar los radiadores | 1 año | Estimación, antes de encender la calefacción |
 | Revisión de la caldera | 2 años | [RITE](https://boe.es/buscar/pdf/2007/BOE-A-2007-15820-consolidado.pdf), IT 3.3: el mínimo en viviendas |
 | Revisión del aire por un técnico | 4 años | RITE, IT 3.3: el mínimo en viviendas hasta 12 kW |
 
-Las **fechas son estimadas**, repartidas para que no toque todo a la vez: el panel no sabe cuándo se hizo cada cosa por
-última vez. La ficha lo dice («Fecha estimada») hasta que se cambia o se da por hecha.
+Las **fechas son estimadas**, repartidas para que no toque todo a la vez, menos las de la caldera y el Tesla, que salen de
+su última revisión y de su matriculación. La ficha lo dice («Fecha estimada») hasta que se cambia o se da por hecha.
 
 Después manda lo que se cambie desde el panel. Lo que se quita no vuelve, y cambiar el fichero ya no hace nada. No están
 la inspección del gas, que avisa la distribuidora cada 5 años, ni las pilas de Netatmo, que avisa Netatmo.

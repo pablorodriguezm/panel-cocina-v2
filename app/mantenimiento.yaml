@@ -2,7 +2,9 @@
 # aún no existe /data/mantenimiento.json. Después manda lo que se cambie desde el panel: tocar esto ya no hace nada.
 #
 # «proxima» es una estimación, repartida para que no toque todo a la vez: el panel no sabe cuándo se hizo la última vez.
-# Si ya ha pasado al arrancar, se cuenta la siguiente. «nota» sale en la ficha: de dónde sale el plazo.
+# Si ya ha pasado al arrancar, se cuenta la siguiente. Con «estimada: false» se sabe de verdad (la última revisión de la
+# caldera, la matriculación del coche) y se queda como está, aunque ya haya pasado. «nota» sale en la ficha: de dónde
+# sale el plazo.
 
 - nombre: Filtro de la campana
   cada: 1
@@ -49,7 +51,8 @@
 - nombre: "Tesla: rotar los neumáticos"
   cada: 12
   unidad: meses
-  proxima: 2027-03-06
+  proxima: 2027-06-05
+  estimada: false
   nota: Tesla aconseja hacerlo cada 10.000 km. Un año es una estimación, porque depende de lo que uséis el coche.
 
 - nombre: Revisión del aire (técnico)
@@ -61,13 +64,15 @@
 - nombre: "Tesla: filtro del habitáculo"
   cada: 24
   unidad: meses
-  proxima: 2027-06-05
+  proxima: 2028-06-03
+  estimada: false
   nota: "Tesla aconseja cambiarlo cada 2 años en el Model Y. Lo que toca de verdad sale en el coche: Controles → Servicio → Mantenimiento."
 
 - nombre: Revisión de la caldera
   cada: 24
   unidad: meses
-  proxima: 2027-09-18
+  proxima: 2026-12-28
+  estimada: false
   nota: En viviendas, el reglamento (RITE) pide al menos una cada 2 años. Si el manual o tu contrato dicen cada año, cámbialo.
 
 - nombre: Purgar los radiadores
@@ -79,5 +84,13 @@
 - nombre: "Tesla: líquido de frenos"
   cada: 48
   unidad: meses
-  proxima: 2028-03-04
+  proxima: 2030-06-08
+  estimada: false
   nota: "Tesla aconseja comprobarlo cada 4 años, en un taller. Lo que toca de verdad sale en el coche: Controles → Servicio → Mantenimiento."
+
+- nombre: "Tesla: pasar la ITV"
+  cada: 24
+  unidad: meses
+  proxima: 2030-06-01
+  estimada: false
+  nota: La primera, a los 4 años de matricularlo; se puede pasar hasta 30 días antes sin perder la fecha. Después, cada 2 años hasta que cumpla 10.

@@ -126,8 +126,10 @@ def test_corrupt_file(tmp_path):
 
 def test_seed_only_the_first_time(store):
     store.seed(HOY)
-    assert len(store.items) == 13 and all(i["nota"] and i["estimada"] == i["proxima"] > HOY.isoformat() for i in store.items)
-    assert len({i["nombre"] for i in store.items}) == len({i["proxima"] for i in store.items}) == 13    # nada se junta
+    assert len(store.items) == 14 and all(i["nota"] and i["estimada"] in (None, i["proxima"]) and i["proxima"] > HOY.isoformat()
+                                          for i in store.items)
+    assert len({i["nombre"] for i in store.items}) == len({i["proxima"] for i in store.items}) == 14    # nada se junta
+    assert sum(i["estimada"] is None for i in store.items) == 5    # la caldera y el coche: fechas que se saben
     again = mantenimiento.Store(store.path)
     assert again.items == store.items                              # todas pasan la validación al volver a leerlas
     i = again.items[0]["id"]
@@ -144,8 +146,9 @@ def test_seed_skips_dates_already_past(store):
     late = date(2027, 3, 1)
     store.seed(late)
     dates = {i["nombre"]: i["proxima"] for i in store.items}
-    assert dates["Filtro de la campana"] == "2027-03-09" and dates["Revisión de la caldera"] == "2027-09-18"
-    assert min(dates.values()) >= late.isoformat()
+    assert dates["Filtro de la campana"] == "2027-03-09" and dates["Purgar los radiadores"] == "2027-10-02"
+    assert min(i["proxima"] for i in store.items if i["estimada"]) >= late.isoformat()
+    assert dates["Revisión de la caldera"] == "2026-12-28"         # se sabe que ya tocaba: no se salta a dentro de dos años
 
 
 def test_endpoints(tmp_path, monkeypatch):
@@ -155,7 +158,7 @@ def test_endpoints(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "DATA_PATH", tmp_path / name)
     with TestClient(main.app) as c:
         start = c.get("/api/mantenimiento").json()["cosas"]
-        assert len(start) == 13                                    # al arrancar por primera vez, la lista de partida
+        assert len(start) == 14                                    # al arrancar por primera vez, la lista de partida
         for i in start:
             c.delete(f"/api/mantenimiento/{i['id']}")
         body = {"nombre": "Filtro", "cada": 2, "unidad": "meses", "proxima": "2026-01-01"}

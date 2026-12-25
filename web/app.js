@@ -2805,8 +2805,7 @@ function setupNotes() {
 const MAINT_EVERY = [[1, "semanas", "1 semana"], [2, "semanas", "2 semanas"], [1, "meses", "1 mes"], [2, "meses", "2 meses"],
   [3, "meses", "3 meses"], [6, "meses", "6 meses"], [12, "meses", "1 año"], [24, "meses", "2 años"]];
 // Ideas que no están en la lista de partida (app/mantenimiento.yaml); el intervalo es orientativo y se cambia ahí mismo
-const MAINT_IDEAS = [["Descalcificar la cafetera", 3, "meses"], ["Limpiar el horno", 2, "meses"], ["Dar la vuelta al colchón", 6, "meses"],
-  ["ITV del coche", 24, "meses"]];
+const MAINT_IDEAS = [["Descalcificar la cafetera", 3, "meses"], ["Limpiar el horno", 2, "meses"], ["Dar la vuelta al colchón", 6, "meses"]];
 
 // «cada mes», pero «cada 2 meses»
 const everyPhrase = (i) => `cada ${everyText(i).replace(/^1 /, "")}`;
