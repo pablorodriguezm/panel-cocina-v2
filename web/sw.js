@@ -5,13 +5,13 @@
 // Los datos (/api/…) nunca pasan por aquí: siempre del servidor.
 "use strict";
 
-const CACHE = "panel-shell-v1";
+const CACHE = "panel-shell-v2";
 const SHELL = ["/", "/app.js", "/styles.css", "/vendor/hls.min.js"];
 const FONTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const WAIT_MS = 6000;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -31,8 +31,11 @@ self.addEventListener("fetch", (e) => {
 
 async function networkFirst(req) {
   const cache = await caches.open(CACHE);
+  const url = new URL(req.url);
+  // app.js?v=… se guarda como app.js: una sola copia de cada fichero, la última
+  const key = url.searchParams.has("v") ? url.origin + url.pathname : req;
   const net = fetch(req).then((res) => {
-    if (res.ok) cache.put(req, res.clone());
+    if (res.ok) cache.put(key, res.clone());
     return res;
   });
   net.catch(() => {});  // si gana la copia y luego la red falla, que no quede un error suelto

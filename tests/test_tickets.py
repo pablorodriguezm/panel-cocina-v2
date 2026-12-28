@@ -1,3 +1,4 @@
+import re
 import imaplib
 from datetime import date
 from email.message import EmailMessage
@@ -198,3 +199,16 @@ def test_endpoints(tmp_path, monkeypatch):
         assert page.content[:4] == b"\x89PNG" and page.headers["x-paginas"] == "1"
         assert c.get(f"/api/tickets/{tid}/pagina/1").status_code == 404
         assert c.get("/api/tickets/nada/pdf").status_code == 404
+
+
+def test_page_versions():
+    """El HTML pide cada .js y .css con su versión: ninguna copia vieja del navegador se mezcla con él."""
+    from fastapi.testclient import TestClient
+    from app import main
+    c = TestClient(main.app)
+    for page, files in (("/", ("app.js", "styles.css", "vendor/hls.min.js")), ("/casa", ("/casa.js", "/casa.css"))):
+        r = c.get(page)
+        assert r.headers["cache-control"] == "no-cache"
+        for f in files:
+            link = re.search(rf'"({re.escape(f)}\?v=[0-9a-f]{{10}})"', r.text)
+            assert link and c.get("/" + link.group(1).lstrip("/")).status_code == 200

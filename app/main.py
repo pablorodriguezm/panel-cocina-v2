@@ -46,16 +46,18 @@ GET /api/salud            → estado de cada fuente (para depurar)
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import asyncio
@@ -945,14 +947,24 @@ class Web(StaticFiles):
         return res
 
 
+def _page(name: str) -> HTMLResponse:
+    """La página con la versión de cada .js y .css en su dirección: un navegador con una copia vieja (Safari las
+    conserva aunque el servidor cambie) no puede mezclarla con el HTML nuevo."""
+    def versioned(m: re.Match) -> str:
+        file = WEB / m.group(2).lstrip("/")
+        return f'{m.group(1)}{m.group(2)}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:10]}"'
+    html = re.sub(r'((?:src|href)=")(/?[\w./-]+\.(?:js|css))"', versioned, (WEB / name).read_text(encoding="utf-8"))
+    return HTMLResponse(html, headers=FRESH)
+
+
 @app.get("/casa")
 async def full_house():
-    return FileResponse(WEB / "casa.html", headers=FRESH)
+    return _page("casa.html")
 
 
 @app.get("/")
 async def index():
-    return FileResponse(WEB / "index.html", headers=FRESH)
+    return _page("index.html")
 
 
 app.mount("/", Web(directory=WEB), name="web")
