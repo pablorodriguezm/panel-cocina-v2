@@ -6,7 +6,7 @@ import json
 import math
 from datetime import datetime, timedelta, timezone
 
-from . import config, energy
+from . import config, energy, prevision
 
 
 def _now() -> datetime:
@@ -33,7 +33,8 @@ def outlook(target, today_prices: list[energy.HourPrice]) -> None:
     now = _now()
     today = now.date()
     wind = lambda d: 0.35 + 0.25 * math.sin(d.toordinal() * 0.9) + 0.1 * math.sin(d.toordinal() * 2.3)  # noqa: E731
-    target.weather = {d: (wind(d), 150 + 40 * math.sin(d.toordinal() * 0.5))
+    target.weather = {d: ([wind(d)] * 24, [max(0.0, 400 * math.sin((h - 7) / 11 * math.pi)) if 7 < h < 18 else 0.0
+                                          for h in range(24)])
                       for d in (today + timedelta(days=i) for i in range(-90, 8))}
     shape = {p.time.hour: p.eur_kwh for p in today_prices if p.time.date() == today}
     level = lambda d: 1.75 - 2 * wind(d) - (0.25 if d.weekday() >= 5 else 0)  # noqa: E731
@@ -46,6 +47,7 @@ def outlook(target, today_prices: list[energy.HourPrice]) -> None:
         if i <= 0 or now.hour >= 14:
             target.store.add("spot", {t: max(0.0, v - 0.03) for t, v in hours.items()})
     target.store.add("pvpc", {p.time: p.eur_kwh for p in today_prices})
+    target.guess = prevision.forecast(target.store, target.weather, today, frozenset())
 
 
 def outdoor_states(ids: list[str]) -> list[tuple[str, dict]]:

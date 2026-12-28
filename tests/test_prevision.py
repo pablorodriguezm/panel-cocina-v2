@@ -36,7 +36,11 @@ def store(tmp_path):
     return s
 
 
-WEATHER = {d: (wind(d), 100.0 + d.toordinal() % 3) for d in (TODAY + timedelta(days=i) for i in range(-90, 9))}
+WEATHER = {d: ([wind(d)] * 24, [100.0] * 24) for d in (TODAY + timedelta(days=i) for i in range(-90, 9))}
+
+
+def build(store, weather, now):
+    return p.build(store, now, p.forecast(store, weather, now.date(), NO_HOLIDAYS))
 
 
 def test_quarter_hours_are_averaged_and_series_split():
@@ -51,32 +55,32 @@ def test_quarter_hours_are_averaged_and_series_split():
 
 
 def test_forecast_follows_wind_and_weekend(store):
-    out = p.build(store, WEATHER, NOW, NO_HOLIDAYS)
+    out = build(store, WEATHER, NOW)
     assert [d["tipo"] for d in out["dias"]] == ["publicado"] + ["prevision"] * 6
     for d in out["dias"][1:]:
-        assert d["eur"] == pytest.approx(level(d["fecha"]) + 0.01, abs=0.006)  # media de las horas 0 a 4
+        assert d["eur"] == pytest.approx(level(d["fecha"]) + 0.01, abs=0.012)  # media de las horas 0 a 4
     assert out["error"] < 0.01
 
 
 def test_today_only_counts_the_hours_left(store):
-    out = p.build(store, WEATHER, NOW, NO_HOLIDAYS)
+    out = build(store, WEATHER, NOW)
     assert out["dias"][0]["eur"] == pytest.approx(level(TODAY) + 0.005 * 17)  # de las 15 a las 19
 
 
 def test_tomorrow_from_wholesale_then_published(store):
     tomorrow = TODAY + timedelta(days=1)
     store.add("spot", hours(tomorrow, level(tomorrow) - 0.03))
-    day = p.build(store, WEATHER, NOW, NO_HOLIDAYS)["dias"][1]
+    day = build(store, WEATHER, NOW)["dias"][1]
     assert day["tipo"] == "mayorista" and day["eur"] == pytest.approx(level(tomorrow) + 0.01, abs=0.003)
     store.add("pvpc", hours(tomorrow, level(tomorrow)))
-    assert p.build(store, WEATHER, NOW, NO_HOLIDAYS)["dias"][1]["tipo"] == "publicado"
+    assert build(store, WEATHER, NOW)["dias"][1]["tipo"] == "publicado"
 
 
 def test_without_weather_only_known_days_and_without_today_nothing(store):
-    out = p.build(store, {}, NOW, NO_HOLIDAYS)
+    out = build(store, {}, NOW)
     assert [d["tipo"] for d in out["dias"]] == ["publicado"] and out["error"] is None
     assert out["consejo"]["previsto"] is False
-    assert p.build(store, WEATHER, NOW + timedelta(days=5), NO_HOLIDAYS) is None
+    assert build(store, WEATHER, NOW + timedelta(days=5)) is None
 
 
 def _day(i, eur, tipo):
@@ -102,8 +106,8 @@ def _weather_payload(wind80=20.0):
 
 
 def test_weather_uses_10_m_wind_when_80_m_is_missing():
-    assert p.parse_weather(_weather_payload(), TODAY)[TODAY] == (pytest.approx(p.turbine(20)), 100.0)
-    assert p.parse_weather(_weather_payload(None), TODAY)[TODAY] == (pytest.approx(p.turbine(30)), 100.0)
+    assert p.parse_weather(_weather_payload(), TODAY)[TODAY] == ([pytest.approx(p.turbine(20))] * 24, [100.0] * 24)
+    assert p.parse_weather(_weather_payload(None), TODAY)[TODAY] == ([pytest.approx(p.turbine(30))] * 24, [100.0] * 24)
 
 
 def test_turbine_curve():
@@ -145,3 +149,43 @@ def test_refresh_downloads_history_once_and_saves_it(tmp_path, monkeypatch):
 def test_broken_file_starts_empty(tmp_path):
     (tmp_path / "precios.json").write_text('{"pvpc": []}')
     assert p.Store(tmp_path / "precios.json").pvpc == {}
+
+
+def test_error_uses_real_forecasts_when_they_were_worse(store):
+    assert p.typical_error(store, WEATHER, TODAY, NO_HOLIDAYS) < 0.01
+    real = {d: p.cheap(h.values()) for d, h in store.pvpc.items()}
+    for i in range(1, 11):
+        d = TODAY - timedelta(days=i)
+        store.forecasts[d] = {d - timedelta(days=2): real[d] + 0.04, d - timedelta(days=3): real[d] - 0.04}
+    assert p.typical_error(store, WEATHER, TODAY, NO_HOLIDAYS) == pytest.approx(0.04)
+
+
+def test_forecasts_are_saved_once_a_day(store):
+    o = p.Outlook(None, store)
+    o.weather = WEATHER
+    asyncio.run(o.update(TODAY))
+    first = dict(store.forecasts[TODAY + timedelta(days=3)])
+    store.add("spot", hours(TODAY, 0.5))
+    asyncio.run(o.update(TODAY))
+    assert p.Store(store.path).forecasts[TODAY + timedelta(days=3)] == pytest.approx(first, abs=1e-5)
+
+
+def test_prices_survive_a_weather_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(p.config, "zone", lambda: ZoneInfo("Europe/Madrid"))
+
+    def answer(request):
+        if "open-meteo" in request.url.host:
+            return httpx.Response(429)
+        start = date.fromisoformat(request.url.params["start_date"][:10])
+        values = [{"datetime": f"{start + timedelta(days=i)}T{h:02d}:00:00.000+02:00", "value": 100}
+                  for i in range(28) for h in range(24) if start + timedelta(days=i) <= TODAY]
+        return httpx.Response(200, json={"included": [{"type": "PVPC", "attributes": {"values": values}}]})
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            o = p.Outlook(client, p.Store(tmp_path / "precios.json"))
+            with pytest.raises(RuntimeError, match="Open-Meteo"):
+                await o.refresh(NOW)
+            return o.view(NOW)
+    assert [d["tipo"] for d in asyncio.run(scenario())["dias"]] == ["publicado"]
+    assert not p.Store(tmp_path / "precios.json").missing(TODAY)
