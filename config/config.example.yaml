@@ -145,6 +145,12 @@ gas:
   agua_caliente_kwh_dia: 1.0
   # lectura: 2026-12-03            # última lectura de la factura: añade «desde la lectura»
 
+# Tickets del súper (docs/TICKETS.md). El buzón, en TICKETS_IMAP_SERVIDOR, TICKETS_IMAP_USUARIO y TICKETS_IMAP_CLAVE
+# (Portainer). Opcional: sin esta sección, la bandeja de entrada y los correos de Mercadona.
+# tickets:
+#   carpeta: INBOX
+#   remitentes: [mercadona]
+
 # Calendarios que solo enseña el panel, junto al de «RIM Y PABLO» (docs/CALENDARIOS.md). Opcional: sin esta sección
 # salen los festivos, la F1 y los partidos del Real Madrid y del Barça (todas las competiciones).
 calendarios_extra:

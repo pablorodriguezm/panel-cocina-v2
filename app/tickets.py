@@ -1,0 +1,340 @@
+"""Tickets del súper (vista Tickets, docs/TICKETS.md): los PDF, para verlos en la tablet, y lo gastado cada mes.
+
+- Mercadona manda el ticket por correo: el servidor abre el buzón por IMAP cada media hora (TICKETS_IMAP_SERVIDOR,
+  TICKETS_IMAP_USUARIO y TICKETS_IMAP_CLAVE en Portainer), busca los correos de Mercadona y se queda con el PDF. El
+  buzón se abre en solo lectura: no marca como leído, no mueve y no borra nada.
+- DÍA no lo manda: se lee una vez al día de la cuenta del usuario en su web (app/dia.py).
+- `POST /api/tickets` admite además un PDF suelto (cabecera X-Panel-Token, por ejemplo desde un Atajo).
+
+De cada PDF se leen la fecha, el número y el total. Si no se encuentra el total, el ticket se guarda igual y se dice
+«sin importe»: nunca se inventa. Los PDF viven en /data/tickets y no se borran. El WebView de Android no sabe enseñar
+un PDF dentro de la página, así que el servidor lo convierte en imagen.
+"""
+from __future__ import annotations
+
+import asyncio
+import email
+import email.policy
+import hashlib
+import imaplib
+import io
+import json
+import logging
+import os
+import re
+import tempfile
+import threading
+import time
+from datetime import date, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+import pypdfium2
+
+from . import config, dia
+
+DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
+EVERY_S = 30 * 60
+MAX_PDF = 10 * 1024 * 1024
+MAX_MESSAGE = 20 * 1024 * 1024
+MESES_ATRAS = 12           # hasta dónde mira en el buzón, también la primera vez
+MESES_RESUMEN = 12
+LOG = logging.getLogger("panel.tickets")
+
+SUPERS = {
+    "mercadona": {"nombre": "Mercadona", "color": "#2E9E5B", "texto": re.compile(r"MERCADONA|A-?46103834", re.I)},
+    "dia": {"nombre": "DÍA", "color": "#D9483B",
+            "texto": re.compile(r"\bDIA RETAIL\b|DISTRIBUIDORA INTERNACIONAL DE ALIMENTACI[OÓ]N|A-?28164754", re.I)},
+}
+_AMOUNT = r"(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d+[.,]\d{2})(?!\d)"
+# De la más segura a la menos. «TOTAL» a secas no vale: en Mercadona es también la suma de las bases del IVA
+_TOTALS = [re.compile(p + r"\s*:?\s*" + _AMOUNT, re.I) for p in (
+    r"\bTOTAL\s*\(\s*(?:€|EUR)\s*\)", r"\bTOTAL\s+A\s+PAGAR(?:\s*\(?(?:€|EUR)\)?)?", r"\bTOTAL\s+COMPRA",
+    r"\bIMPORTE\s+TOTAL", r"\bTARJETA\s+BANCARIA")]
+_DATE = re.compile(r"\b(\d{2})[/-](\d{2})[/-](\d{4}|\d{2})\b(?:\D{0,12}?(\d{1,2}):(\d{2}))?")
+_NUMBER = re.compile(r"FACTURA\s+SIMPLIFICADA\s*:?\s*(?:N[º°o.]*\s*)?([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)", re.I)
+_pdfium = threading.Lock()  # PDFium no admite dos hilos a la vez
+
+
+def cfg() -> dict:
+    return config.load().get("tickets") or {}
+
+
+def mailbox() -> tuple[str, str, str] | None:
+    got = tuple((os.environ.get(f"TICKETS_IMAP_{k}") or "").strip() for k in ("SERVIDOR", "USUARIO", "CLAVE"))
+    return got if all(got) else None  # type: ignore[return-value]
+
+
+# ---------- Lectura del PDF ----------
+
+def pdf_text(data: bytes) -> str:
+    """El texto del PDF. ValueError si no es un PDF que se pueda abrir."""
+    if len(data) > MAX_PDF:
+        raise ValueError("El PDF pesa demasiado")
+    with _pdfium:
+        try:
+            doc = pypdfium2.PdfDocument(data)
+        except pypdfium2.PdfiumError as e:
+            raise ValueError("No es un PDF válido") from e
+        try:
+            return "\n".join(doc[i].get_textpage().get_text_bounded() for i in range(min(len(doc), 10)))
+        finally:
+            doc.close()
+
+
+def pdf_page(data: bytes, number: int) -> tuple[bytes, int]:
+    """La página `number` (desde 0) como PNG y cuántas hay. IndexError si no existe."""
+    with _pdfium:
+        doc = pypdfium2.PdfDocument(data)
+        try:
+            if not 0 <= number < len(doc):
+                raise IndexError(number)
+            page = doc[number]
+            w, h = page.get_size()
+            out = io.BytesIO()
+            page.render(scale=min(4.0, 1100 / w, 6000 / h)).to_pil().convert("L").save(out, "PNG")
+            return out.getvalue(), len(doc)
+        finally:
+            doc.close()
+
+
+def _amount(text: str) -> float:
+    return round(float(text.replace(".", "").replace(",", ".") if "," in text else text), 2)
+
+
+def parse(text: str) -> dict:
+    """{"super", "fecha", "numero", "total"}; None en lo que no se encuentre."""
+    total = next((_amount(m.group(1)) for m in (p.search(text) for p in _TOTALS) if m), None)
+    when = None
+    for d, m, y, hh, mm in _DATE.findall(text):
+        try:
+            when = datetime(int(y) if len(y) == 4 else 2000 + int(y), int(m), int(d), int(hh or 0), int(mm or 0))
+            break
+        except ValueError:
+            continue
+    number = _NUMBER.search(text)
+    return {"super": next((k for k, s in SUPERS.items() if s["texto"].search(text)), None),
+            "fecha": when.isoformat(timespec="minutes") if when else None,
+            "numero": number.group(1) if number else None, "total": total}
+
+
+# ---------- Guardado ----------
+
+class Store:
+    def __init__(self, path: Path | None = None):
+        self.path = path or DATA_PATH
+        self.dir = self.path.with_suffix("")  # /data/tickets
+        self.lock = threading.Lock()
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError):
+            # Los PDF siguen en su carpeta y el correo se vuelve a leer: se empieza de cero
+            LOG.warning("tickets.json no se puede leer: se vuelve a crear")
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        self.items: list[dict] = [t for t in data.get("tickets") or [] if isinstance(t, dict) and t.get("id")]
+        self.mail: dict = data.get("correo") if isinstance(data.get("correo"), dict) else {}
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".tickets-")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"tickets": self.items, "correo": self.mail}, f, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+    def add(self, data: bytes, received: datetime | None = None, market: str | None = None) -> tuple[dict, bool]:
+        """Guarda un PDF. Devuelve el ticket y si es nuevo; ValueError si no es un ticket de un súper conocido."""
+        info = parse(pdf_text(data))
+        market = market or info["super"]
+        if market not in SUPERS:
+            raise ValueError("No se reconoce de qué súper es")
+        ticket_id = hashlib.sha256(data).hexdigest()[:16]
+        with self.lock:
+            for t in self.items:
+                if t["id"] == ticket_id or (info["numero"] and (t["super"], t.get("numero")) == (market, info["numero"])):
+                    return t, False
+            when = info["fecha"] or (received or datetime.now(config.zone()).replace(tzinfo=None)).isoformat(timespec="minutes")
+            ticket = {"id": ticket_id, **info, "super": market, "fecha": when}
+            self.dir.mkdir(parents=True, exist_ok=True)
+            (self.dir / f"{ticket_id}.pdf").write_bytes(data)
+            self.items.append(ticket)
+            self.save()
+        return ticket, True
+
+    def complete(self, market: str, number: str) -> bool:
+        """Si ese ticket ya está, con su detalle."""
+        return any(t["super"] == market and t.get("numero") == number and not t.get("a_medias") for t in self.items)
+
+    def put(self, market: str, number: str, when: datetime, total: float | None, data: bytes, complete: bool) -> bool:
+        """Guarda (o completa) un ticket del que ya se saben los datos. Devuelve si es nuevo."""
+        ticket_id = hashlib.sha256(f"{market}|{number}".encode()).hexdigest()[:16]
+        ticket = {"id": ticket_id, "super": market, "numero": number, "fecha": when.isoformat(timespec="minutes"), "total": total,
+                  **({} if complete else {"a_medias": True})}
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            (self.dir / f"{ticket_id}.pdf").write_bytes(data)
+            at = next((i for i, t in enumerate(self.items) if t["id"] == ticket_id), None)
+            if at is None:
+                self.items.append(ticket)
+            else:
+                self.items[at] = ticket
+            self.save()
+        return at is None
+
+    def pdf(self, ticket_id: str) -> bytes:
+        if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera
+            raise KeyError(ticket_id)
+        try:
+            return (self.dir / f"{ticket_id}.pdf").read_bytes()
+        except OSError as e:
+            raise KeyError(ticket_id) from e
+
+
+def _months(today: date) -> list[str]:
+    n = today.year * 12 + today.month - 1
+    return [f"{i // 12}-{i % 12 + 1:02d}" for i in range(n - MESES_RESUMEN + 1, n + 1)]
+
+
+def summary(items: list[dict], today: date) -> list[dict]:
+    """Los últimos 12 meses, del más viejo al actual: por súper, lo gastado, cuántos tickets y cuántos sin importe."""
+    out = {m: {k: {"total": 0.0, "tickets": 0, "sin_importe": 0} for k in SUPERS} for m in _months(today)}
+    for t in items:
+        cell = (out.get(t["fecha"][:7]) or {}).get(t["super"])
+        if cell is None:
+            continue
+        cell["tickets"] += 1
+        if t["total"] is None:
+            cell["sin_importe"] += 1
+        else:
+            cell["total"] = round(cell["total"] + t["total"], 2)
+    return [{"mes": m, "por": por, "total": round(sum(c["total"] for c in por.values()), 2)} for m, por in out.items()]
+
+
+# ---------- Correo ----------
+
+def pdfs_of(raw: bytes) -> tuple[list[bytes], datetime | None]:
+    """Los PDF adjuntos de un correo y su fecha, en hora local."""
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    out = []
+    for part in msg.walk():
+        name = (part.get_filename() or "").lower()
+        if part.get_content_type() == "application/pdf" or name.endswith(".pdf"):
+            data = part.get_payload(decode=True)
+            if data:
+                out.append(data)
+    try:
+        when = parsedate_to_datetime(str(msg["Date"])).astimezone(config.zone()).replace(tzinfo=None)
+    except (TypeError, ValueError):
+        when = None
+    return out, when
+
+
+def _quote(text: str) -> str:
+    return '"' + re.sub(r'[\r\n]', "", text).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _senders() -> list[str]:
+    got = cfg().get("remitentes") or ["mercadona"]
+    return [str(s) for s in ([got] if isinstance(got, str) else got)]
+
+
+class Tickets:
+    def __init__(self, store: Store | None = None, connect=None):
+        self.store = store or Store()
+        self.connect = connect or (lambda host: imaplib.IMAP4_SSL(host, timeout=30))
+        self.dia = dia.Dia(self.store)
+        self.error: str | None = None
+        self.updated: float | None = None
+
+    def configured(self) -> bool:
+        return mailbox() is not None
+
+    def read_mail(self) -> int:
+        """Busca tickets nuevos en el buzón (bloquea: va en un hilo). Devuelve cuántos ha guardado."""
+        host, user, password = mailbox()  # type: ignore[misc]
+        box = self.connect(host)
+        new = 0
+        try:
+            box.login(user, password)
+            folder = str(cfg().get("carpeta") or "INBOX")
+            ok, got = box.select(_quote(folder), readonly=True)
+            if ok != "OK":
+                raise RuntimeError(f"No existe la carpeta «{folder}» en el buzón")
+            validity = str((box.response("UIDVALIDITY")[1] or [b""])[0] or b"")
+            mail = self.store.mail
+            # Si cambia la carpeta o su numeración, los números guardados ya no valen: se mira todo otra vez
+            same = mail.get("carpeta") == folder and mail.get("validez") == validity
+            seen = set(mail.get("vistos") or []) if same else set()
+            unknown = mail.get("no_reconocidos", 0) if same else 0
+            since = datetime.now(config.zone()).date() - timedelta(days=31 * MESES_ATRAS)
+            since_imap = f"{since.day:02d}-{'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[since.month - 1]}-{since.year}"
+            found: set[str] = set()
+            for sender in _senders():
+                ok, got = box.uid("SEARCH", "FROM", _quote(sender), "SINCE", since_imap)
+                if ok != "OK":
+                    raise RuntimeError("El buzón no deja buscar")
+                found |= {u.decode() for u in (got[0] or b"").split()}
+            for uid in sorted(found - seen, key=int):
+                raw = self._message(box, uid)
+                if raw:
+                    pdfs, when = pdfs_of(raw)
+                    for data in pdfs:
+                        try:
+                            new += self.store.add(data, when)[1]
+                        except ValueError as e:
+                            unknown += 1
+                            LOG.warning("Un PDF del correo no se guarda: %s", e)
+                seen.add(uid)
+            self.store.mail = {"carpeta": folder, "validez": validity, "vistos": sorted(seen & found, key=int),
+                               "no_reconocidos": unknown}
+            with self.store.lock:
+                self.store.save()
+        finally:
+            try:
+                box.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
+        return new
+
+    @staticmethod
+    def _message(box, uid: str) -> bytes | None:
+        # PEEK: sin él, el correo quedaría como leído. Primero el tamaño, para no bajar algo enorme
+        ok, got = box.uid("FETCH", uid, "(RFC822.SIZE)")
+        size = re.search(rb"RFC822\.SIZE (\d+)", b" ".join(g if isinstance(g, bytes) else g[0] for g in got or [] if g))
+        if ok != "OK" or (size and int(size.group(1)) > MAX_MESSAGE):
+            return None
+        ok, got = box.uid("FETCH", uid, "(BODY.PEEK[])")
+        return next((g[1] for g in got or [] if isinstance(g, tuple)), None) if ok == "OK" else None
+
+    async def refresh(self) -> None:
+        try:
+            new = await asyncio.to_thread(self.read_mail)
+            self.error, self.updated = None, time.time()
+            if new:
+                LOG.info("%s tickets nuevos del correo", new)
+        except imaplib.IMAP4.error as e:
+            # El mensaje del servidor, sin nuestra clave: imaplib no la incluye
+            self.error = f"El buzón rechaza la conexión: {str(e)[:150]}"
+        except Exception as e:  # noqa: BLE001 — que un fallo raro no pare la tarea para siempre
+            self.error = f"No se puede leer el correo: {e or e.__class__.__name__}"
+        if self.error:
+            LOG.warning("Tickets: %s", self.error)
+
+    async def run(self) -> None:
+        while True:
+            await self.refresh()
+            await asyncio.sleep(EVERY_S)
+
+    def status(self) -> dict:
+        return {"configurado": self.configured(), "error": self.error, "actualizado": self.updated,
+                "tickets": len(self.store.items), "sin_importe": sum(t["total"] is None for t in self.store.items),
+                "no_reconocidos": self.store.mail.get("no_reconocidos", 0), "dia": self.dia.status()}
+
+    def view(self, today: date) -> dict:
+        return {**self.status(),
+                "supers": [{"id": k, "nombre": s["nombre"], "color": s["color"]} for k, s in SUPERS.items()],
+                "meses": summary(self.store.items, today),
+                "tickets": sorted(({k: t[k] for k in ("id", "super", "fecha", "total")} for t in self.store.items),
+                                  key=lambda t: t["fecha"], reverse=True)}

@@ -16,6 +16,7 @@ const state = {
   notes: { list: null, colors: [], max: 300, color: null, draft: "", confirm: null, confirmTimer: null, busy: false, error: null,
            seen: {}, notified: new Set(), fresh: new Set(), toastTimer: null },  // seen: hasta qué nota ha visto cada uno
   maint: { list: null, max: 80, editing: null, every: null, touched: false, busy: false },  // mantenimiento de la casa
+  tickets: { data: null, month: null, market: null, error: false },  // tickets del súper; month null: el actual
   menu: [], menuWeek: 0, menuBusy: null,  // menú de esta semana y de la siguiente
   idleMs: 120_000, idleTimer: null,
   importaHidden: new Set(),  // chips de «Ahora importa» quitados al tocarlos, hasta que el servidor los olvide
@@ -37,11 +38,12 @@ const ICONS = {
   energia: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   consumo: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   tareas: '<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  tickets: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   sleep: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   tv: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/>',
 };
-const LABELS = { hoy: "Hoy", calendario: "Calendario", tiempo: "Tiempo", casa: "Casa", energia: "Energía", consumo: "Consumo", tareas: "Tareas", tv: "TV", refresh: "Actualizar", sleep: "Dormir" };
+const LABELS = { hoy: "Hoy", calendario: "Calendario", tiempo: "Tiempo", casa: "Casa", energia: "Energía", consumo: "Consumo", tickets: "Tickets", tareas: "Tareas", tv: "TV", refresh: "Actualizar", sleep: "Dormir" };
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 // ---------- Utilidades ----------
@@ -239,6 +241,7 @@ function go(view) {
   state.view = view;
   if (view === "casa") { loadHouse(); loadWifi(); }
   if (view === "consumo") loadConsumption();
+  if (view === "tickets") { Object.assign(state.tickets, { month: null, market: null }); loadTickets(); }
   if (view === "tareas") { loadMenu(); loadNotes(); markNotesSeen(); loadMaint(); }
   else state.notes.fresh.clear();  // el resaltado de las nuevas dura lo que se está en Tareas
   if (view === "tv") loadTV();  // al salir de TV la tele no se para: se queda en pequeño (placePlayer)
@@ -2997,6 +3000,111 @@ function setupMaint() {
   $("maint-next").addEventListener("input", () => { state.maint.touched = true; });
 }
 
+// ---------- Tickets del súper (docs/TICKETS.md) ----------
+
+const monthName = (key, opts = { month: "long" }) => new Date(key + "-15T12:00").toLocaleDateString(ES, opts);
+
+async function loadTickets() {
+  try { state.tickets.data = await getJSON("/api/tickets"); state.tickets.error = false; }
+  catch (e) { console.warn(e); state.tickets.error = true; }
+  if (state.view === "tickets" && state.user) renderTickets();
+}
+
+function renderTickets() {
+  const t = state.tickets, d = t.data;
+  if (!d) {
+    $("tk-month").innerHTML = head("🧾", "Súper", "#2E9E5B") + `<p class="empty">${t.error ? "No se han podido cargar los tickets." : "Cargando…"}</p>`;
+    return;
+  }
+  const last = d.meses.length - 1;
+  const at = Math.max(0, t.month ? d.meses.findIndex((m) => m.mes === t.month) : last);
+  const m = d.meses[at], prev = d.meses[at - 1];
+  const count = Object.values(m.por).reduce((n, c) => n + c.tickets, 0);
+  const missing = Object.values(m.por).reduce((n, c) => n + c.sin_importe, 0);
+
+  // El mes: total y lo de cada súper; tocar un súper deja solo sus tickets en la lista
+  $("tk-month").innerHTML = head("🧾", `Súper · ${monthName(m.mes)}`, "#2E9E5B",
+    `<span class="pill">${count} ${count === 1 ? "ticket" : "tickets"}</span>`)
+    + `<div class="tk-total"><b>${eur2(m.total)}</b>${prev ? `<span>${monthName(prev.mes)}: ${eur2(prev.total)}</span>` : ""}</div>`
+    + d.supers.map((s) => {
+      const c = m.por[s.id], p = prev?.por[s.id];
+      return `<button class="tk-super${t.market === s.id ? " on" : ""}" data-market="${esc(s.id)}" aria-pressed="${t.market === s.id}" style="--tint:${esc(s.color)}">
+        <span class="dev-top"><span>${esc(s.nombre)}</span><b>${eur2(c.total)}</b></span>
+        <span class="dbar"><i style="width:${m.total > 0 ? Math.max(0, Math.min(100, c.total / m.total * 100)) : 0}%"></i></span>
+        <small>${c.tickets} ${c.tickets === 1 ? "ticket" : "tickets"}${p ? ` · ${monthName(prev.mes)}: ${eur2(p.total)}` : ""}</small></button>`;
+    }).join("")
+    + (missing ? `<p class="stale">${missing === 1 ? "Un ticket sin importe no suma" : `${missing} tickets sin importe no suman`} en el total.</p>` : "");
+  $("tk-month").querySelectorAll("[data-market]").forEach((b) => b.onclick = () => {
+    t.market = t.market === b.dataset.market ? null : b.dataset.market;
+    renderTickets();
+  });
+
+  // Los 12 meses, con un color por súper; tocar uno lo enseña
+  const max = Math.max(1, ...d.meses.map((x) => x.total));
+  $("tk-year").innerHTML = head("📊", "Mes a mes", "#6E6358",
+    d.supers.map((s) => `<span class="tk-key" style="--tint:${esc(s.color)}">${esc(s.nombre)}</span>`).join(""))
+    + `<div class="tk-bars">${d.meses.map((x, i) => `<button data-month="${x.mes}" class="${i === at ? "on" : ""}" aria-pressed="${i === at}" aria-label="${monthName(x.mes)}: ${eur2(x.total)}">
+      <em>${x.total ? Math.round(x.total) : ""}</em><span class="tk-bar">${d.supers.map((s) =>
+        `<i style="height:${Math.max(0, x.por[s.id].total) / max * 100}%;background:${esc(s.color)}"></i>`).join("")}</span>
+      <small>${monthName(x.mes, { month: "short" }).slice(0, 3)}</small></button>`).join("")}</div>`;
+  $("tk-year").querySelectorAll("[data-month]").forEach((b) => b.onclick = () => { t.month = b.dataset.month; renderTickets(); });
+
+  const list = d.tickets.filter((x) => x.fecha.startsWith(m.mes) && (!t.market || x.super === t.market));
+  const market = (id) => d.supers.find((s) => s.id === id) || { nombre: id, color: "#6E6358" };
+  const why = (t.market !== "dia" && d.error) || (t.market !== "mercadona" && d.dia.error)
+    || (!d.configurado && !d.dia.configurado && !d.tickets.length ? "Falta conectar el correo de Mercadona y la cuenta de DÍA (docs/TICKETS.md)."
+      : `Ningún ticket ${t.market ? `de ${market(t.market).nombre} ` : ""}en ${monthName(m.mes)}.`);
+  const top = $("tk-list").querySelector(".scroll")?.scrollTop || 0, same = $("tk-list").dataset.of === `${m.mes}|${t.market}`;
+  $("tk-list").dataset.of = `${m.mes}|${t.market}`;
+  $("tk-list").innerHTML = head("📄", `Tickets de ${monthName(m.mes)}`, "#6E6358")
+    + (list.length ? `<div class="scroll">${list.map((x) => {
+      const s = market(x.super), day = new Date(x.fecha);
+      return `<button class="tk-row" data-ticket="${esc(x.id)}" style="--tint:${esc(s.color)}"><i></i>
+        <span class="grow"><b>${esc(s.nombre)}</b><small>${cap(day.toLocaleDateString(ES, { weekday: "long", day: "numeric" }))}${x.fecha.endsWith("T00:00") ? "" : ` · ${hm(day)}`}</small></span>
+        <strong${x.total == null ? ' class="na"' : ""}>${x.total == null ? "sin importe" : eur2(x.total)}</strong></button>`;
+    }).join("")}</div>` : `<p class="empty">${esc(why)}</p>`)
+    + (d.no_reconocidos ? `<p class="stale">${d.no_reconocidos} PDF del correo no se ${d.no_reconocidos === 1 ? "ha" : "han"} reconocido.</p>` : "");
+  if (same) $("tk-list").querySelector(".scroll")?.scrollTo(0, top);
+  $("tk-list").querySelectorAll("[data-ticket]").forEach((b) => b.onclick = () => openTicket(d.tickets.find((x) => x.id === b.dataset.ticket), market));
+}
+
+// El PDF, como imagen: ni el WebView de la tablet ni Fully enseñan un PDF dentro de la página
+async function openTicket(x, market) {
+  const s = market(x.super), day = new Date(x.fecha), url = `/api/tickets/${encodeURIComponent(x.id)}`;
+  $("modal").dataset.kind = `ticket:${x.id}`;
+  $("modal").querySelector(".modal-card").setAttribute("style", `--event:${s.color}`);
+  $("modal-cal").textContent = s.nombre.toUpperCase();
+  $("modal-title").textContent = x.total == null ? "Sin importe" : eur2(x.total);
+  $("modal-when").textContent = cap(day.toLocaleDateString(ES, { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+  const extra = $("modal-extra");
+  extra.classList.add("rich");
+  extra.innerHTML = '<div class="tk-pages"><p class="empty">Cargando…</p></div>'
+    + (typeof fully === "undefined" ? `<a class="tk-pdf" href="${url}/pdf" target="_blank" rel="noopener">Abrir el PDF</a>` : "");
+  extra.scrollTop = 0;
+  $("modal").hidden = false;
+  $("modal-close").focus();
+  const open = () => !$("modal").hidden && $("modal").dataset.kind === `ticket:${x.id}`;
+  const box = extra.querySelector(".tk-pages");
+  try {
+    for (let n = 0, pages = 1; n < pages; n++) {
+      const r = await fetch(`${url}/pagina/${n}`);
+      if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      pages = Number(r.headers.get("X-Paginas")) || 1;
+      const src = URL.createObjectURL(await r.blob());
+      if (!open()) { URL.revokeObjectURL(src); return; }
+      if (!n) box.textContent = "";
+      const img = new Image();
+      img.alt = `Ticket, página ${n + 1}`;
+      img.onload = () => URL.revokeObjectURL(src);
+      img.src = src;
+      box.append(img);
+    }
+  } catch (e) {
+    console.warn(e);
+    if (open()) box.innerHTML = '<p class="empty">No se ha podido abrir el ticket.</p>';
+  }
+}
+
 // ---------- Pintar ----------
 
 function render() {
@@ -3012,6 +3120,7 @@ function render() {
     case "casa": renderHouse(); break;
     case "energia": renderEnergy(); renderNextDays(); renderHeatCost(); renderCar(); renderTrips(); break;
     case "consumo": renderConsumption(); break;
+    case "tickets": renderTickets(); break;
     case "tareas": renderLists(); renderMenuList(); renderNotes(); renderMaint(); break;
     case "tv": if (!state.tv.current) renderTV(); break;
   }
@@ -3107,7 +3216,8 @@ async function start() {
   loadGuests();
   setInterval(loadGuests, 6_000);  // invitados esperando en el portal de UniFi: también en el bloqueo
   setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
-  setInterval(() => { loadHome(); if (state.user) loadTrips(); if (state.user && state.view === "tareas") loadMaint(); }, REFRESH_MS);
+  setInterval(() => { loadHome(); if (state.user) loadTrips(); if (state.user && state.view === "tareas") loadMaint();
+    if (state.user && state.view === "tickets") loadTickets(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo
   loadKitchen();

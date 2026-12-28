@@ -16,6 +16,7 @@ Panel familiar para una tablet en la cocina: la hora y el tiempo, el calendario 
 | **Tiempo** | La curva de temperaturas por horas y los próximos días |
 | **Casa** | Calefacción por habitaciones, aire acondicionado, temperaturas, música y el QR de la wifi de invitados ([HOME-ASSISTANT](docs/HOME-ASSISTANT.md), [WIFI](docs/WIFI.md)) |
 | **Energía** | Precio de la luz hora a hora (PVPC), mejores horas, previsión de los próximos días, si sale más barato calentar con gas o con aire, coche y trayectos ([PREVISION](docs/PREVISION.md), [CALEFACCION](docs/CALEFACCION.md), [CARGADOR](docs/CARGADOR.md)) |
+| **Tickets** | Lo gastado cada mes en Mercadona y en DÍA y los tickets en PDF ([TICKETS](docs/TICKETS.md)) |
 | **Consumo** | Lo que gasta la casa ahora y por aparato, el contador y el gas ([DATADIS](docs/DATADIS.md), [GAS](docs/GAS.md), [SHELLY](docs/SHELLY.md)) |
 | **Tareas** | Las listas de Recordatorios, los ingredientes del menú, un tablón de notas y el mantenimiento de la casa ([RECORDATORIOS](docs/RECORDATORIOS.md), [MENU](docs/MENU.md), [NOTAS](docs/NOTAS.md), [MANTENIMIENTO](docs/MANTENIMIENTO.md)) |
 

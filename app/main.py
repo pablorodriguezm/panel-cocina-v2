@@ -34,6 +34,8 @@ POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo qu
 GET  /api/casa            → calefacción, aire, temperaturas y música
 GET  /api/musica          → «Sonando ahora»: lo que suena en el Echo de la cocina; GET /api/musica/caratula, su carátula
 GET  /api/casa/historial  → ayer y hoy de cada estancia: gráfica del día, «vs. ayer» y rango de 24 h
+GET  /api/tickets         → tickets del súper y lo gastado cada mes (docs/TICKETS.md); GET /api/tickets/{id}/pdf, el PDF, y
+                            /api/tickets/{id}/pagina/{n}, una página como imagen; POST (el PDF, X-Panel-Token) guarda uno
 GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy por horas
 GET  /api/gas             → gasto de gas en directo: horas de caldera de Netatmo, kWh y € (docs/GAS.md)
 POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
@@ -58,7 +60,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, cuentas, datadis, gas, hogar, hogar_api, iptv, mantenimiento, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, cuentas, datadis, gas, hogar, hogar_api, iptv, mantenimiento, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, tickets, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -164,6 +166,12 @@ async def lifespan(_: FastAPI):
     # El gasto de gas en directo: horas de caldera de Netatmo cada 10 min, solo con NETATMO_* en Portainer
     state["gas"] = gas.Gas(None if DEMO else client)
     gas_task = asyncio.create_task(state["gas"].run()) if state["gas"].configured() and not DEMO else None
+    # Tickets del súper: los PDF que manda Mercadona al correo, cada media hora, solo con TICKETS_IMAP_* en Portainer
+    state["tickets"] = tickets.Tickets()
+    if DEMO:
+        demo.tickets(state["tickets"])
+    tickets_task = asyncio.create_task(state["tickets"].run()) if state["tickets"].configured() and not DEMO else None
+    dia_task = asyncio.create_task(state["tickets"].dia.run()) if state["tickets"].dia.configured() and not DEMO else None
     # «Ahora importa»: la potencia de los aparatos de ahora.ciclos cada 30 s, para avisar al terminar un ciclo
     state["cycles"] = ahora.Cycles(None if DEMO else ha)
     if DEMO:
@@ -201,6 +209,10 @@ async def lifespan(_: FastAPI):
         cycles_task.cancel()
     if datadis_task:
         datadis_task.cancel()
+    if dia_task:
+        dia_task.cancel()
+    if tickets_task:
+        tickets_task.cancel()
     if gas_task:
         gas_task.cancel()
     if countdown_task:
@@ -211,6 +223,7 @@ async def lifespan(_: FastAPI):
         outlook_task.cancel()
     if task:
         task.cancel()
+    await state["tickets"].dia.client.aclose()
     await client.aclose()
 
 
@@ -347,6 +360,7 @@ async def _alerts() -> list[dict]:
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
                         podcasts=state["podcasts"].status(), charger=state["charger"].health(),
                         meter=state["datadis"].health(), gas=state["gas"].health(), bosch=state["bosch"], guests=state["unifi"].status(),
+                        receipts=state["tickets"].status(),
                         car=(await state["car"].get())["data"])
 
 
@@ -474,6 +488,7 @@ async def health():
     out["cargador"] = state["charger"].health()
     out["datadis"] = state["datadis"].health()
     out["gas_netatmo"] = state["gas"].health()
+    out["tickets"] = state["tickets"].status()
     car = (await state["car"].get())["data"] or {}
     out["coche_datos"] = {k: car.get(k) for k in ("bateria", "limite_carga", "enchufado", "en_casa", "ubicacion", "no_existen")}
     out["podcasts"] = state["podcasts"].status()
@@ -724,6 +739,56 @@ async def _body(request: Request) -> dict:
     if not isinstance(body, dict):
         raise HTTPException(400, "Se esperaba un objeto")
     return body
+
+
+@app.get("/api/tickets")
+async def receipts_view():
+    return state["tickets"].view(_today())
+
+
+@app.post("/api/tickets")
+async def receipts_add(request: Request, super: str | None = None, x_panel_token: str | None = Header(default=None)):
+    """Un ticket suelto: el cuerpo es el PDF. ?super=dia si el texto no dice de qué súper es."""
+    _check_token(x_panel_token)
+    if super is not None and super not in tickets.SUPERS:
+        raise HTTPException(400, f"«super» es uno de: {', '.join(tickets.SUPERS)}")
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > tickets.MAX_PDF:
+            raise HTTPException(413, "El PDF pesa demasiado")
+    try:
+        ticket, new = await asyncio.to_thread(state["tickets"].store.add, bytes(data), None, super)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "nuevo": new, "ticket": ticket}
+
+
+# Un ticket no cambia nunca (su id sale del contenido): la tablet puede guardarse la imagen
+RECEIPT = {"Cache-Control": "private, max-age=604800"}
+
+
+def _receipt(ticket_id: str) -> bytes:
+    try:
+        return state["tickets"].store.pdf(ticket_id)
+    except KeyError:
+        raise HTTPException(404, "No existe ese ticket")
+
+
+@app.get("/api/tickets/{ticket_id}/pdf")
+def receipt_pdf(ticket_id: str):
+    return Response(_receipt(ticket_id), media_type="application/pdf",
+                    headers={**RECEIPT, "Content-Disposition": f'inline; filename="ticket-{ticket_id}.pdf"'})
+
+
+@app.get("/api/tickets/{ticket_id}/pagina/{number}")
+def receipt_page(ticket_id: str, number: int):
+    """La página como imagen (Android no enseña PDF dentro de la web); X-Paginas dice cuántas hay."""
+    try:
+        png, pages = tickets.pdf_page(_receipt(ticket_id), number)
+    except IndexError:
+        raise HTTPException(404, "No hay más páginas")
+    return Response(png, media_type="image/png", headers={**RECEIPT, "X-Paginas": str(pages)})
 
 
 @app.get("/api/mantenimiento")

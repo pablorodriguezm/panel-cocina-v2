@@ -15,3 +15,11 @@ def tv_key_path(tmp_path, monkeypatch):
     from app import mantenimiento, reminders
     monkeypatch.setattr(mantenimiento, "DATA_PATH", tmp_path / "mantenimiento.json")
     monkeypatch.setattr(reminders, "MARKS_PATH", tmp_path / "compra-marcados.json")
+    from app import tickets
+    monkeypatch.setattr(tickets, "DATA_PATH", tmp_path / "tickets.json")
+    from app import dia
+    monkeypatch.setattr(dia, "DATA_PATH", tmp_path / "dia.json")
+    monkeypatch.delenv("DIA_USUARIO", raising=False)
+    monkeypatch.delenv("DIA_CLAVE", raising=False)
+    for k in ("SERVIDOR", "USUARIO", "CLAVE"):
+        monkeypatch.delenv(f"TICKETS_IMAP_{k}", raising=False)
