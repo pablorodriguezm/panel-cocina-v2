@@ -23,8 +23,8 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   carga (Model Y Gran Autonomía, 75 kWh); sin datos del coche, 4 h fijas.
 - **Previsión de la luz** (app/prevision.py, `docs/PREVISION.md`): en Energía, «Próximos días»: las 5 horas más baratas
   de hoy y los seis días siguientes, y si compensa esperar para cargar. Lo publicado, del PVPC; mañana antes de las 20:30, a partir
-  del precio mayorista (REE lo da desde las 14:00); el resto, un ajuste propio con el viento y el sol previstos
-  (Open-Meteo) y el día de la semana, recalculado con los últimos 90 días. Solo aconseja: el cargador sigue usando
+  del precio mayorista (REE lo da desde las 14:00); el resto, un ajuste propio, hora a hora, con el viento y el sol previstos
+  (Open-Meteo) y el día de la semana, recalculado con los últimos 90 días; «suele fallar» cuenta también lo previsto de verdad. Solo aconseja: el cargador sigue usando
   solo precios publicados.
 - **Coche:** solo el Tesla.
 - **Cargador** (app/cargador.py, `docs/CARGADOR.md`): con el coche enchufado, el panel pausa el V2C Trydan fuera del
