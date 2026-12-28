@@ -126,6 +126,17 @@
         </div>
       </div>
 
+      <!-- Tickets del súper: lo gastado cada mes y los PDF (docs/TICKETS.md) -->
+      <div class="view" id="v-tickets" data-view="tickets" hidden>
+        <div class="tickets">
+          <div class="col">
+            <article class="card" id="tk-month"></article>
+            <article class="card fill" id="tk-year"></article>
+          </div>
+          <article class="card fill" id="tk-list"></article>
+        </div>
+      </div>
+
       <div class="view" id="v-tareas" data-view="tareas" hidden>
         <div class="tareas">
           <div class="col">
@@ -151,6 +162,7 @@
       <button class="nav" data-go="casa"></button>
       <button class="nav" data-go="energia"></button>
       <button class="nav" data-go="consumo"></button>
+      <button class="nav" data-go="tickets"></button>
       <button class="nav" data-go="tareas"></button>
       <button class="nav alerts" id="alerts" hidden aria-label="Avisos"></button>
       <button class="nav" data-action="refresh"></button>

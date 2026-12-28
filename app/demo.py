@@ -130,6 +130,35 @@ def maintenance(store) -> None:
                           hechos=[{"fecha": (today - timedelta(days=34)).isoformat(), "usuario": "pablo", "tocaba": None}])
 
 
+def tickets(target) -> None:
+    """Ocho meses de compras inventadas; cada PDF es una imagen con cuatro líneas. No se escribe nada en /data."""
+    import io
+
+    from PIL import Image, ImageDraw
+    now, items = _now(), []
+    for i in range(0, 240, 5):
+        when = (now - timedelta(days=i, hours=i % 4)).replace(minute=i * 7 % 60)
+        dia = i % 15 == 10
+        items.append({"id": f"demo{i:012d}", "super": "dia" if dia else "mercadona", "numero": str(i),
+                      "fecha": when.isoformat(timespec="minutes"), "total": round((24 if dia else 52) + (11 if dia else 23) * math.sin(i * 1.7), 2)})
+    items[3]["total"] = None
+
+    def pdf(ticket_id: str) -> bytes:
+        t = next((x for x in items if x["id"] == ticket_id), None)
+        if t is None:
+            raise KeyError(ticket_id)
+        img = Image.new("L", (600, 1100), 255)
+        lines = [t["super"].upper(), "TICKET DE DEMOSTRACION", t["fecha"].replace("T", " "), "", "1 LECHE", "1 PAN", "2 TOMATES",
+                 "", f"TOTAL (EUR)   {t["total"] or "--"}"]
+        ImageDraw.Draw(img).multiline_text((60, 60), "\n".join(lines), fill=0, font_size=30, spacing=16)
+        out = io.BytesIO()
+        img.save(out, "PDF")
+        return out.getvalue()
+
+    target.store.items, target.store.pdf = items, pdf
+    target.configured = lambda: True
+
+
 def reminders() -> dict:
     import time
     item = lambda t, n=None, v=None: {"titulo": t, "notas": n, "vence": v}  # noqa: E731

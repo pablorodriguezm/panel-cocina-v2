@@ -112,6 +112,10 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   en Portainer, de una app propia en dev.netatmo.com) × 8 kWh por hora + 1 kWh/día de agua caliente, con la TUR y el
   impuesto de `app/gas.yaml`. Solo lee; el token de refresco que rota se guarda en `/data/gas.json`. La calefacción de
   Casa sigue por HA.
+- **Tickets del súper** (app/tickets.py, `docs/TICKETS.md`): vista «Tickets» con lo gastado cada mes en Mercadona y DÍA y
+  los PDF (12 meses de resumen; los PDF no se borran). Mercadona los manda por correo y el servidor los recoge por IMAP
+  en solo lectura (`TICKETS_IMAP_*`); el usuario quiere que sea autónomo, sin pasarlos él. DÍA solo los tiene en su app y su web. Si
+  no se encuentra el total, «sin importe»: nunca se inventa. El repositorio es público: ni tickets ni datos suyos en él.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al
   Synology (SMB, carpeta `copias-zimaos`) los volcados de todas las bases PostgreSQL, `/DATA/AppData` y los volúmenes
   de Docker, sin las fotos de Immich. Avisa al panel al terminar (`POST /api/copias/ok`); si falta día y medio, sale
@@ -166,7 +170,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   aparato de Home Connect no usa su potencia de `ahora.ciclos`, que queda de reserva. Los eventos de Home Connect
   vienen desactivados en HA: hay que activarlos.
 - **Estructura como el marco original:** barra de navegación a la derecha (avatar, Hoy, Calendario, TV, Tiempo,
-  Casa, Energía, Consumo, Tareas, Actualizar, Dormir y la hora) con una vista por sección. Las capturas de referencia están en
+  Casa, Energía, Consumo, Tickets, Tareas, Actualizar, Dormir y la hora) con una vista por sección. Las capturas de referencia están en
   github.com/pablorodriguezm/panel-cocina/tree/main/docs/capturas. No volver a una sola pantalla.
 - **Estilo:** paleta y tipografía de los repos de referencia (crema `#F7EEE2`, tarjetas `#FFFDF9`, Geist,
   cabecera con el cielo según la hora). Al usuario le gustan; mantenlos. Del atardecer al amanecer pasa solo a un
@@ -182,7 +186,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY`, `CASA_CLAVE_PABLO`, `CASA_CLAVE_RIM` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `TICKETS_IMAP_SERVIDOR`, `TICKETS_IMAP_USUARIO`, `TICKETS_IMAP_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY`, `CASA_CLAVE_PABLO`, `CASA_CLAVE_RIM` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.

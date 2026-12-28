@@ -49,7 +49,8 @@ Stacks → **Add stack** → **Repository**:
   ver [PODCASTS.md](PODCASTS.md)), y `DATADIS_USUARIO` y `DATADIS_CLAVE` (lo que mide el contador de la luz,
   ver [DATADIS.md](DATADIS.md)), y `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET` y `NETATMO_REFRESH_TOKEN` (gasto de
   gas con las horas de caldera, ver [GAS.md](GAS.md)), y `CASA_CLAVE_PABLO` y `CASA_CLAVE_RIM` (la casa completa en
-  `/casa`, ver [CASA-COMPLETA.md](CASA-COMPLETA.md)).
+  `/casa`, ver [CASA-COMPLETA.md](CASA-COMPLETA.md)), y `TICKETS_IMAP_SERVIDOR`, `TICKETS_IMAP_USUARIO` y
+  `TICKETS_IMAP_CLAVE` (los tickets de Mercadona del correo, ver [TICKETS.md](TICKETS.md)).
 - **GitOps updates:** activado, **Polling** cada 5 minutos.
 
 Portainer CE no tiene «Re-pull image» (es de la edición Business), así que con una etiqueta fija como `latest`
