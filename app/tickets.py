@@ -3,8 +3,8 @@
 - Mercadona manda el ticket por correo: el servidor abre el buzón por IMAP cada media hora (TICKETS_IMAP_SERVIDOR,
   TICKETS_IMAP_USUARIO y TICKETS_IMAP_CLAVE en Portainer), busca los correos de Mercadona y se queda con el PDF. El
   buzón se abre en solo lectura: no marca como leído, no mueve y no borra nada.
-- DÍA no lo manda: solo está en su app y en su web. Mientras no haya otra vía, `POST /api/tickets` admite un PDF
-  suelto (cabecera X-Panel-Token, por ejemplo desde un Atajo).
+- DÍA no lo manda: se lee una vez al día de la cuenta del usuario en su web (app/dia.py).
+- `POST /api/tickets` admite además un PDF suelto (cabecera X-Panel-Token, por ejemplo desde un Atajo).
 
 De cada PDF se leen la fecha, el número y el total. Si no se encuentra el total, el ticket se guarda igual y se dice
 «sin importe»: nunca se inventa. Los PDF viven en /data/tickets y no se borran. El WebView de Android no sabe enseñar
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pypdfium2
 
-from . import config
+from . import config, dia
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
 EVERY_S = 30 * 60
@@ -163,6 +163,26 @@ class Store:
             self.save()
         return ticket, True
 
+    def complete(self, market: str, number: str) -> bool:
+        """Si ese ticket ya está, con su detalle."""
+        return any(t["super"] == market and t.get("numero") == number and not t.get("a_medias") for t in self.items)
+
+    def put(self, market: str, number: str, when: datetime, total: float | None, data: bytes, complete: bool) -> bool:
+        """Guarda (o completa) un ticket del que ya se saben los datos. Devuelve si es nuevo."""
+        ticket_id = hashlib.sha256(f"{market}|{number}".encode()).hexdigest()[:16]
+        ticket = {"id": ticket_id, "super": market, "numero": number, "fecha": when.isoformat(timespec="minutes"), "total": total,
+                  **({} if complete else {"a_medias": True})}
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            (self.dir / f"{ticket_id}.pdf").write_bytes(data)
+            at = next((i for i, t in enumerate(self.items) if t["id"] == ticket_id), None)
+            if at is None:
+                self.items.append(ticket)
+            else:
+                self.items[at] = ticket
+            self.save()
+        return at is None
+
     def pdf(self, ticket_id: str) -> bytes:
         if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera
             raise KeyError(ticket_id)
@@ -224,6 +244,7 @@ class Tickets:
     def __init__(self, store: Store | None = None, connect=None):
         self.store = store or Store()
         self.connect = connect or (lambda host: imaplib.IMAP4_SSL(host, timeout=30))
+        self.dia = dia.Dia(self.store)
         self.error: str | None = None
         self.updated: float | None = None
 
@@ -309,7 +330,7 @@ class Tickets:
     def status(self) -> dict:
         return {"configurado": self.configured(), "error": self.error, "actualizado": self.updated,
                 "tickets": len(self.store.items), "sin_importe": sum(t["total"] is None for t in self.store.items),
-                "no_reconocidos": self.store.mail.get("no_reconocidos", 0)}
+                "no_reconocidos": self.store.mail.get("no_reconocidos", 0), "dia": self.dia.status()}
 
     def view(self, today: date) -> dict:
         return {**self.status(),

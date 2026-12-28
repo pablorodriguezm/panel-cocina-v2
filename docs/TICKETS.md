@@ -5,7 +5,7 @@ La vista **Tickets** enseña lo gastado cada mes en Mercadona y en DÍA y guarda
 | | Cómo llega |
 |---|---|
 | Mercadona | Solo. Manda el ticket por correo y el servidor abre el buzón cada 30 minutos (IMAP) y se queda con el PDF |
-| DÍA | De momento, a mano: su ticket está en «Mi cuenta» de la app y de la web, no se ha encontrado que lo mande por correo ni que tenga una API pública. `POST /api/tickets` admite el PDF |
+| DÍA | Solo, si DÍA lo permite. Una vez al día el servidor entra en tu cuenta de dia.es y lee tus compras. Vía no oficial |
 
 ## En la pantalla
 
@@ -36,11 +36,24 @@ tickets:
   remitentes: [mercadona]    # texto que lleva la dirección de quien los envía
 ```
 
+## Conectar la cuenta de DÍA
+
+`DIA_USUARIO` (el correo con el que entras en dia.es) y `DIA_CLAVE`, en Portainer.
+
+- DÍA no manda los tickets por correo ni tiene una API pública. El panel pide lo mismo que la página «Mis tickets» de su
+  web: la lista (fecha, tienda y total) y los productos de cada compra nueva del último año.
+- **El PDF lo hace el panel** con esos datos, y lo dice al pie: no es la factura.
+- Entra con la clave como mucho **una vez al día**, también si falla o se reinicia, para no bloquear la cuenta; si
+  cambias el usuario o la clave, prueba otra vez al momento. La sesión (no la clave) se guarda en `/data/dia.json`.
+- La web de DÍA lleva protección contra programas. El panel se identifica como tal: si DÍA no le deja entrar, sale en
+  Avisos y no se intenta saltar. Entonces queda enviar el ticket a mano.
+
 ## Enviar un ticket suelto
 
 `POST /api/tickets` con el PDF como cuerpo y la cabecera `X-Panel-Token` (la misma del Atajo de Recordatorios). En un
 Atajo: «Obtener contenido de URL», método POST, cuerpo «Archivo». Añade `?super=dia` si el PDF no dice de qué súper es.
-Enviarlo dos veces no lo duplica.
+Enviarlo dos veces no lo duplica. El
+que comparte la app de DÍA es una imagen sin texto: se guarda con `?super=dia`, pero «sin importe».
 
 ## Qué se guarda
 
@@ -55,6 +68,7 @@ Enviarlo dos veces no lo duplica.
 |---|---|
 | «sin importe» | El PDF está, pero no se ha encontrado el total (formato nuevo). No suma en el mes, y se dice |
 | «N PDF del correo no se han reconocido» | Un correo traía un PDF que no parece de ninguno de los dos súper |
+| Aviso «No llegan los tickets de DÍA» | Lo dice el propio aviso: la clave, que DÍA no deja entrar o que su web ha cambiado |
 | Aviso «No llegan los tickets del súper» | 12 horas sin poder leer el buzón: suele ser la contraseña de aplicación |
 
 El estado, en `/api/salud` → `tickets`.
