@@ -3051,8 +3051,8 @@ function renderTickets() {
 
   const list = d.tickets.filter((x) => x.fecha.startsWith(m.mes) && (!t.market || x.super === t.market));
   const market = (id) => d.supers.find((s) => s.id === id) || { nombre: id, color: "#6E6358" };
-  const why = (t.market !== "dia" && d.error) || (t.market !== "mercadona" && d.dia.error)
-    || (!d.configurado && !d.dia.configurado && !d.tickets.length ? "Falta conectar el correo de Mercadona y la cuenta de DÍA (docs/TICKETS.md)."
+  const why = (t.market !== "dia" && d.error)
+    || (!d.configurado && !d.tickets.length ? "Falta conectar el correo o el Atajo de los tickets (docs/TICKETS.md)."
       : `Ningún ticket ${t.market ? `de ${market(t.market).nombre} ` : ""}en ${monthName(m.mes)}.`);
   const top = $("tk-list").querySelector(".scroll")?.scrollTop || 0, same = $("tk-list").dataset.of === `${m.mes}|${t.market}`;
   $("tk-list").dataset.of = `${m.mes}|${t.market}`;

@@ -171,7 +171,6 @@ async def lifespan(_: FastAPI):
     if DEMO:
         demo.tickets(state["tickets"])
     tickets_task = asyncio.create_task(state["tickets"].run()) if state["tickets"].configured() and not DEMO else None
-    dia_task = asyncio.create_task(state["tickets"].dia.run()) if state["tickets"].dia.configured() and not DEMO else None
     # «Ahora importa»: la potencia de los aparatos de ahora.ciclos cada 30 s, para avisar al terminar un ciclo
     state["cycles"] = ahora.Cycles(None if DEMO else ha)
     if DEMO:
@@ -209,8 +208,6 @@ async def lifespan(_: FastAPI):
         cycles_task.cancel()
     if datadis_task:
         datadis_task.cancel()
-    if dia_task:
-        dia_task.cancel()
     if tickets_task:
         tickets_task.cancel()
     if gas_task:
@@ -223,7 +220,6 @@ async def lifespan(_: FastAPI):
         outlook_task.cancel()
     if task:
         task.cancel()
-    await state["tickets"].dia.client.aclose()
     await client.aclose()
 
 

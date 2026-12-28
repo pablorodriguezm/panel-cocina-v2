@@ -48,6 +48,38 @@ def test_parse():
     assert tickets.parse("TOTAL 41,20 4,12 buen dia 99/99/2026") == {"super": None, "fecha": None, "numero": None, "total": None}
 
 
+DIA_OCR = """Compra en CL INVENTADA 1
+14/10/2026 11:05 N* de Tienda 00001
+Factura simplificada N* 0000103-00000042
+ID: ES-00001-03-00000042-20261014-090500
+Total sin promociones A. 31,00 €
+Total a pagar... 30,50 €
+Tarjeta Tef _____________.3050€
+Productos vendidos por Dia
+PRODUCTO INVENTADO 1 ud 2,00 € 2,000€ A
+Total venta Dia... {venta} €
+"""
+
+
+def test_picture_ticket(tmp_path, monkeypatch):
+    """El PDF de la app de DÍA no trae texto: se lee la imagen."""
+    blank, calls = pdf(), []
+    monkeypatch.setattr(tickets, "ocr", lambda data: calls.append(1) or DIA_OCR.format(venta="30,50"))
+    s = tickets.Store(tmp_path / "t.json")
+    t, new = s.add(blank)
+    assert new and (t["super"], t["fecha"], t["total"]) == ("dia", "2026-10-14T11:05", 30.5)
+    assert t["numero"] == "ES-00001-03-00000042-20261014-090500"
+    assert not s.add(blank)[1] and calls == [1]                 # la carpeta se manda entera: no se lee otra vez
+    assert not s.add(blank + b"\n")[1]                          # compartido dos veces: otro archivo, el mismo ticket
+    monkeypatch.setattr(tickets, "ocr", lambda data: DIA_OCR.format(venta="30,58"))
+    assert tickets.read(blank)["total"] is None                 # el total no se confirma: no se inventa
+
+
+def test_no_tesseract(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    assert tickets.ocr(pdf("hola")) == ""
+
+
 def test_store(tmp_path):
     s = tickets.Store(tmp_path / "t.json")
     a, new = s.add(mercadona())
