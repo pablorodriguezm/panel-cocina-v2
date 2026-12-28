@@ -1,4 +1,4 @@
-"""Estadísticas de la compra: qué se compra más, en qué se va el dinero y qué ha cambiado de precio.
+"""Estadísticas de la compra: qué se compra más, en qué categorías se va el dinero y qué ha subido de precio.
 
 Salen de los productos de los tickets (app/tickets.py). Son privadas: solo las da la casa completa, que pide clave
 (`GET /api/hogar-completo/compra`); la vista «Tickets» de la tablet no lleva ningún producto.
@@ -13,8 +13,17 @@ import unicodedata
 from collections import Counter
 from datetime import date, datetime
 from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
 
 PERIODOS = {"mes": 1, "3m": 3, "12m": 12}
+CATEGORIAS = Path(__file__).with_name("categorias.yaml")
+OTROS = "otros"
+A_MENUDO = 3      # compras en 12 meses para avisar de que un producto sube
+AVISO_DIAS = 30   # y cuánto dura el aviso desde la última compra
+SUBE_PCT = 2
 _N = r"(-?\d+[.,]\d{2})"
 _KG = r"(\d+[.,]\d{1,3})\s*kg"
 _MERCADONA = re.compile(rf"^(\d{{1,3}})\s+(.+?)(?:\s+{_N})?\s+{_N}$")
@@ -93,12 +102,52 @@ def years(items: list[dict]) -> list[dict]:
     return [{"ano": y, "total": v} for y, v in sorted(out.items(), reverse=True)]
 
 
-def stats(items: list[dict], today: date, period: str) -> dict:
-    n = today.year * 12 + today.month - PERIODOS[period]
-    since = f"{n // 12}-{n % 12 + 1:02d}"
-    chosen = sorted((t for t in items if since <= t["fecha"][:7] <= f"{today:%Y-%m}"), key=lambda t: t["fecha"])
+@lru_cache(maxsize=1)
+def categories() -> dict[str, dict]:
+    with CATEGORIAS.open(encoding="utf-8") as f:
+        return {**yaml.safe_load(f), OTROS: {"nombre": "Otros", "palabras": []}}
+
+
+@lru_cache(maxsize=1)
+def _words() -> list[tuple[re.Pattern, str]]:
+    # Las palabras cortas, enteras («sal» no es «salmón», «te» no es «ternera»); las demás, por cómo empiezan
+    return [(re.compile(rf"\b{re.escape(w)}" + (r"s?\b" if len(w) <= 4 else "")), k)
+            for k, c in categories().items() for w in map(str, c["palabras"])]
+
+
+@lru_cache(maxsize=4096)
+def _guess(key: str) -> str:
+    found = [(m.start(), -len(m.group()), k) for p, k in _words() if (m := p.search(key))]
+    return min(found)[2] if found else OTROS
+
+
+def category(name: str, chosen: dict[str, str]) -> str:
+    """La que se ha elegido a mano o, si no, la que sale de su nombre."""
+    key = _key(name)
+    return chosen.get(key) or _guess(key)
+
+
+def choose(items: list[dict], chosen: dict[str, str], name: str, to: str | None) -> dict[str, str]:
+    """Pone un producto en una categoría (None: la automática), con las formas en que DÍA lo ha leído mal."""
+    key = _key(name)
+    seen = {(t["super"], _key(p[0])) for t in items for p in t.get("productos") or []}
+    if to is not None and to not in categories():
+        raise ValueError("Esa categoría no existe")
+    if key not in {k for _, k in seen}:
+        raise ValueError("Ese producto no está en ningún ticket")
+    keys = {key} | {k for market, k in seen if market == "dia" and _same(k, key)}
+    return {**{k: v for k, v in chosen.items() if k not in keys}, **({k: to for k in keys} if to else {})}
+
+
+def _months(today: date, n: int) -> list[str]:
+    last = today.year * 12 + today.month - 1
+    return [f"{i // 12}-{i % 12 + 1:02d}" for i in range(last - n + 1, last + 1)]
+
+
+def _groups(tickets: list[dict]) -> dict[tuple[str, str, str], dict]:
+    """Los productos de unos tickets ordenados por fecha, cada uno con sus compras."""
     groups: dict[tuple[str, str, str], dict] = {}
-    for t in chosen:
+    for t in tickets:
         for name, amount, unit, price, cost in t.get("productos") or []:
             key = _key(name)
             if not key:
@@ -112,20 +161,74 @@ def stats(items: list[dict], today: date, period: str) -> dict:
             g["cantidad"] += amount
             g["importe"] += cost
             g["precios"].append((t["fecha"][:10], price))
+    return groups
+
+
+def _name(g: dict) -> str:
+    return g["nombres"].most_common(1)[0][0].capitalize()
+
+
+def rises(tickets: list[dict], today: date, months: int) -> list[dict]:
+    """Lo que se compra a menudo y en la última compra, reciente, ha costado más que en todas las anteriores.
+
+    Se compara con el precio más alto y no con el último: que acabe una oferta no es una subida."""
     out = []
-    for (market, unit, _), g in groups.items():
+    for (market, unit, _), g in _groups(tickets).items():
+        last, now = g["precios"][-1]
+        before = [p for day, p in g["precios"] if day < last]
+        if len(g["tickets"]) < A_MENUDO or not before or (today - date.fromisoformat(last)).days > AVISO_DIAS:
+            continue
+        top = max(before)
+        change = (now / top - 1) * 100 if top > 0 else 0
+        if SUBE_PCT <= change <= 100:  # más del doble: una cifra mal leída
+            out.append({"nombre": _name(g), "super": market, "medida": unit, "antes": top, "precio": now, "cambio": round(change),
+                        "fecha": last, "al_mes": round((now - top) * g["cantidad"] / months, 2)})
+    return sorted(out, key=lambda p: -p["al_mes"])
+
+
+def by_category(tickets: list[dict], since: str, today: date, chosen: dict[str, str]) -> list[dict]:
+    """Lo gastado por categoría en el periodo y en cada uno de los últimos 12 meses, de más a menos."""
+    months = _months(today, 12)
+    out = {k: {"id": k, "nombre": c["nombre"], "importe": 0.0, "meses": dict.fromkeys(months, 0.0)} for k, c in categories().items()}
+    active = set()
+    for t in tickets:
+        month = t["fecha"][:7]
+        for name, _amount, _unit, _price, cost in t.get("productos") or []:
+            c = out[category(name, chosen)]
+            c["meses"][month] += cost
+            if month >= since:
+                c["importe"] += cost
+                active.add(month)
+    total = sum(c["importe"] for c in out.values())
+    return [{**c, "importe": round(c["importe"], 2), "pct": round(c["importe"] / total * 100) if total > 0 else 0,
+             "al_mes": round(c["importe"] / len(active), 2) if active else 0,
+             "meses": [{"mes": m, "importe": round(v, 2)} for m, v in c["meses"].items()]}
+            for c in sorted(out.values(), key=lambda c: -c["importe"]) if any(c["meses"].values())]
+
+
+def stats(items: list[dict], today: date, period: str, chosen: dict[str, str] | None = None) -> dict:
+    # Una categoría que ya no exista en el fichero vuelve a la automática
+    chosen = {k: v for k, v in (chosen or {}).items() if v in categories()}
+    since, year = _months(today, PERIODOS[period])[0], _months(today, 12)[0]
+    recent = sorted((t for t in items if year <= t["fecha"][:7] <= f"{today:%Y-%m}"), key=lambda t: t["fecha"])
+    tickets = [t for t in recent if t["fecha"][:7] >= since]
+    out = []
+    for (market, unit, _), g in _groups(tickets).items():
         (first, before), (last, now) = g["precios"][0], g["precios"][-1]
         change = round((now / before - 1) * 100) if before > 0 and last > first else None
-        out.append({"nombre": g["nombres"].most_common(1)[0][0].capitalize(), "super": market, "medida": unit,
+        name = _name(g)
+        out.append({"nombre": name, "super": market, "medida": unit, "categoria": category(name, chosen),
                     "veces": len(g["tickets"]), "cantidad": round(g["cantidad"], 3), "importe": round(g["importe"], 2),
                     # Más del doble o menos de la mitad es otra cosa: una cifra mal leída
                     "precio": now, "antes": before, "cambio": change if change is not None and -50 <= change <= 100 else None})
     out.sort(key=lambda p: (-p["veces"], -p["importe"], p["nombre"]))
-    paid = [t["total"] for t in chosen if t["total"] is not None]
-    days = sorted({t["fecha"][:10] for t in chosen})
+    paid = [t["total"] for t in tickets if t["total"] is not None]
+    days = sorted({t["fecha"][:10] for t in tickets})
     gap = (datetime.fromisoformat(days[-1]) - datetime.fromisoformat(days[0])).days / (len(days) - 1) if len(days) > 1 else None
-    return {"periodo": period, "desde": since, "gastado": round(sum(paid), 2), "compras": len(chosen),
+    return {"periodo": period, "desde": since, "gastado": round(sum(paid), 2), "compras": len(tickets),
             "media": round(sum(paid) / len(paid), 2) if paid else None, "cada_dias": round(gap, 1) if gap else None,
-            "anos": years(items), "productos": out,
-            "sin_leer": sum(not t.get("productos") for t in chosen),
-            "a_medias": sum(bool(t.get("productos")) and t.get("cuadra") is False for t in chosen)}
+            "anos": years(items), "productos": out, "categorias": by_category(recent, since, today, chosen),
+            "todas": [{"id": k, "nombre": c["nombre"]} for k, c in categories().items()],
+            "subidas": rises(recent, today, len({t["fecha"][:7] for t in recent}) or 1),
+            "sin_leer": sum(not t.get("productos") for t in tickets),
+            "a_medias": sum(bool(t.get("productos")) and t.get("cuadra") is False for t in tickets)}

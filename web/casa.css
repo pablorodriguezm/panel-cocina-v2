@@ -218,3 +218,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 36px; border: 0; bo
 
 /* La compra: el color del súper delante de cada producto */
 .shop-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.shop-cat .t { flex: 1; min-width: 0; } .shop-cat .row { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.shop-bar { display: block; height: 7px; margin: 7px 0 5px; border-radius: 9px; background: var(--fill); overflow: hidden; } .shop-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+.shop-months { display: flex; align-items: flex-end; gap: 4px; padding: 6px 0 16px; } .shop-months span { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 4px; font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.shop-months em { font-style: normal; } .shop-months i { width: 100%; max-width: 26px; min-height: 2px; border-radius: 5px 5px 2px 2px; background: var(--accent); }

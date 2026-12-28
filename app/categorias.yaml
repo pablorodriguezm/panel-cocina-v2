@@ -1,0 +1,58 @@
+# En qué categoría va cada producto del súper (app/compra.py), por cómo empieza alguna palabra de su nombre en el ticket.
+# Sin tildes ni mayúsculas. Gana la que sale antes en el nombre y, si empatan, la más larga: «tomate frito» es despensa
+# y «tomate», fruta y verdura. Lo que no encaja sale en «Otros»; se cambia tocando el producto en «La compra».
+fruta:
+  nombre: Fruta y verdura
+  palabras: [tomate, patata, cebolla, cebolleta, ajo, lechuga, ensalada, canonigo, rucula, espinaca, acelga, brocoli, coliflor,
+    calabacin, calabaza, berenjena, pimiento, pepino, zanahoria, puerro, apio, seta, champi, judia verde, esparrago, alcachofa,
+    repollo, col, remolacha, rabano, maiz, boniato, batata, jengibre, perejil, cilantro, albahaca, hierbabuena, verdura, hortaliza, brote,
+    platano, banana, manzana, pera, naranja, mandarina, clementina, limon, lima, pomelo, uva, fresa, freson, frambuesa, arandano,
+    mora, cereza, picota, melocoton, nectarina, paraguayo, albaricoque, ciruela, melon, sandia, pina, mango, papaya, kiwi, granada, caqui,
+    higo, chirimoya, aguacate, coco, fruta, datil, guisante fresco]
+carne:
+  nombre: Carne
+  palabras: [pollo, pechuga, muslo, contramuslo, jamoncito, alita, pavo filete, filete, ternera, vacuno, buey, anojo, cordero, conejo, cerdo, lomo,
+    solomillo, secreto, presa, costilla, chuleta, entrecot, hamburguesa, burger, carne, picada, albondiga, salchicha fresca, longaniza, chorizo fresco,
+    codillo, panceta, higado, pato, codorniz]
+pescado:
+  nombre: Pescado y marisco
+  palabras: [pescado, salmon, merluza, bacalao, lubina, dorada, atun fresco, trucha, rape, lenguado, gallo, boqueron, sardina fresca, caballa fresca, sepia,
+    calamar, pulpo, gamba, gambon, langostino, mejillon, almeja, chirla, berberecho fresco, marisco, surimi, palito de mar, gula, panga, emperador, pez espada]
+lacteos:
+  nombre: Lácteos y huevos
+  palabras: [leche, yogur, yog, bifidus, kefir, skyr, queso, q rallado, q lonchas, mozzarella, mozzarela, burrata, requeson, parmesano, grana padano, feta, ricotta,
+    mascarpone, mantequilla, margarina, nata, cuajada, batido, huevo, l semi, l entera, l desnat, bebida avena, bebida soja, bebida almendra, bebida de]
+embutido:
+  nombre: Embutidos
+  palabras: [jamon, pavo, mortadela, salami, salchichon, chorizo, fuet, chopped, bacon, beicon, taquito, sobrasada, morcilla, butifarra, cecina, embutido, fiambre,
+    pate, foie, salchicha, frankfurt, chistorra]
+pan:
+  nombre: Pan y cereales
+  palabras: [pan, barra, baguette, chapata, hogaza, mollete, molde, tosta, tostada, biscote, pico, regana, cereal, avena, muesli, granola, copos, tortilla trigo, tortilla maiz,
+    tortillas de, wrap, harina, levadura, masa]
+despensa:
+  nombre: Despensa
+  palabras: [arroz, pasta, macarron, espagueti, spaghetti, fideo, tallarin, noodle, cuscus, couscous, quinoa, lenteja, garbanzo, alubia, judia, legumbre, aceite, vinagre, sal,
+    azucar, miel, edulcorante, especia, pimienta, pimenton, oregano, curry, comino, canela, tomate frito, tomate triturado, tomate concentrado, salsa, mayonesa, ketchup, mostaza, bechamel, caldo, sopa,
+    crema de verdura, crema de calabacin, crema de calabaza, atun, sardina, caballa, berberecho, conserva, aceituna, pepinillo, maiz dulce, pisto, hummus, guacamole, mermelada, cacao, colacao, nocilla, nutella, crema cacahuete]
+preparado:
+  nombre: Congelados y preparados
+  palabras: [croqueta, pizza, base pizza, empanad, lasana, canelon, nugget, fingers, varitas de, varitas merluza, san jacobo, tortilla, gazpacho, salmorejo, precocinado, plato, sushi, gyoza,
+    ravioli, tortellini, patatas congel, patatas fritas cong, congelad, cong, menestra, wok, falafel, rollito, ensaladilla]
+dulce:
+  nombre: Dulces y aperitivos
+  palabras: [chocolate, choco, bombon, galleta, bizcocho, magdalena, croissant, cruasan, napolitana, donut, berlina, palmera, bollo, pastel, tarta, brownie, turron, polvoron,
+    mazapan, caramelo, gominola, chicle, helado, sorbete, copa choc, copa, natilla, flan, gelatina, mousse, postre, patatas fritas, patatas lisas, patatas onduladas, nachos, snack, palomita, frutos secos,
+    almendra, nuez, nueces, cacahuete, pistacho, anacardo, pipas, avellana, barrita, varitas, crema catalana, arroz con leche, tortitas]
+bebida:
+  nombre: Bebidas
+  palabras: [agua, zumo, nectar, refresco, coca, cola, fanta, tonica, gaseosa, limonada, cerveza, vino, cava, sidra, vermut, ginebra, ron, whisky, licor, cafe, capsula, te, tea, infusion,
+    manzanilla, poleo, kombucha, isoton, energetica, horchata]
+higiene:
+  nombre: Higiene y belleza
+  palabras: [gel, champu, acondicionador, mascarilla, jabon, desodorante, dentifrico, pasta dent, pasta de dientes, cepillo dent, cepillo de dientes, colutorio, enjuague, hilo dental, compresa, tampon, salvaslip, panal, toallita, crema, crema facial,
+    crema manos, exfoliante, serum, locion, colonia, maquinilla, cuchilla, espuma afeitar, algodon, bastoncillo, discos, tirita, laca, tinte, maquillaje, solar, protector]
+hogar:
+  nombre: Limpieza y hogar
+  palabras: [papel, servilleta, servil, rollo, detergente, suavizante, lejia, amoniaco, limpiador, limpia, gel limpiador, gel wc, crema limpiadora, quitagrasa, friegasuelo, fregona, fregasuelos, lavavajillas, abrillantador, estropajo, bayeta, guante,
+    g latex, latex, bolsa, b mini, basura, papelera, film, aluminio, ambientador, insecticida, vela, pila, bombilla, colgador, wc, escoba, recogedor, mopa, pinza, cerilla, mechero, arena, pienso, gato, perro]

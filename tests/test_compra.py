@@ -76,10 +76,62 @@ def test_private(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(hogar_api.router)
     app.state.hogar = hogar.Hogar(None, door=hogar.Door(lambda: {"pablo": "clave-larga"}))
-    app.state.receipts = lambda: store.items
+    app.state.receipts = lambda: store
     c, base = TestClient(app), "/api/hogar-completo"
     assert c.get(base + "/compra").status_code == 401
+    assert c.post(base + "/compra/categoria", json={"producto": "Leche", "categoria": "bebida"}).status_code == 401
     assert c.post(base + "/entrar", json={"usuario": "pablo", "clave": "clave-larga"}).status_code == 200
     r = c.get(base + "/compra?periodo=mes")
     assert r.json()["productos"][0]["nombre"] == "Leche" and r.headers["cache-control"] == "no-store"
     assert c.get(base + "/compra?periodo=siglo").status_code == 400
+    assert r.json()["productos"][0]["categoria"] == "lacteos"
+    for bad in ({"producto": "Leche", "categoria": "nada"}, {"producto": "Otro", "categoria": "bebida"}, {"producto": 3}):
+        assert c.post(base + "/compra/categoria", json=bad).status_code == 400
+    assert c.post(base + "/compra/categoria", json={"producto": "Leche", "categoria": "bebida"}).status_code == 200
+    got = c.get(base + "/compra?periodo=mes").json()
+    assert got["productos"][0]["categoria"] == "bebida" and [k["id"] for k in got["categorias"]] == ["bebida"]
+    assert tickets.Store(tmp_path / "t.json").categories == {"leche": "bebida"}  # se guarda
+
+
+def test_categories():
+    """Gana la palabra que sale antes y, si empatan, la más larga; las cortas, solo enteras."""
+    for name, want in (("TOMATE RAMA", "fruta"), ("TOMATE FRITO 3", "despensa"), ("ZUMO DE NARANJA", "bebida"), ("SALMÓN", "pescado"),
+                       ("SAL FINA", "despensa"), ("TERNERA PICADA", "carne"), ("TÉ VERDE", "bebida"), ("GEL LIMPIADOR", "hogar"),
+                       ("GEL DE BAÑO", "higiene"), ("12 HUEVOS L", "lacteos"), ("CALDO POLLO", "despensa"), ("ARTICULO RARO", "otros")):
+        assert compra.category(name, {}) == want, name
+    assert compra.category("Salmón", {"salmon": "preparado"}) == "preparado"
+    for k, c in compra.categories().items():               # como se busca: sin tildes ni signos
+        assert all(compra._key(str(w)) == str(w) for w in c["palabras"]), k
+
+
+def test_choose_dia_misreadings():
+    items = [ticket(1, "2026-12-01", "dia", ("GALLETAS MARIA 6", 1, "ud", 1.0, 1.0)), ticket(2, "2026-12-02", "dia", ("GALLETAS MARLA 6", 1, "ud", 1.0, 1.0))]
+    chosen = compra.choose(items, {"otra cosa": "pan"}, "Galletas maria 6", "pan")
+    assert chosen == {"otra cosa": "pan", "galletas maria 6": "pan", "galletas marla 6": "pan"}
+    assert compra.choose(items, chosen, "Galletas maria 6", None) == {"otra cosa": "pan"}
+
+
+def test_by_category():
+    items = [ticket(1, "2026-11-10", "mercadona", ("LECHE", 1, "ud", 1.0, 1.0), ("POLLO", 1, "ud", 5.0, 5.0)),
+             ticket(2, "2026-12-10", "mercadona", ("LECHE", 3, "ud", 1.0, 3.0))]
+    s = compra.stats(items, date(2026, 12, 28), "3m")
+    assert [(c["id"], c["importe"], c["pct"], c["al_mes"]) for c in s["categorias"]] == [("carne", 5, 56, 2.5), ("lacteos", 4, 44, 2)]
+    assert [m["importe"] for m in s["categorias"][1]["meses"][-3:]] == [0, 1, 3] and len(s["categorias"][0]["meses"]) == 12
+    month = compra.stats(items, date(2026, 12, 28), "mes")["categorias"]
+    assert [(c["id"], c["importe"]) for c in month] == [("lacteos", 3), ("carne", 0)]  # el otro sigue, por sus meses
+    # Una categoría elegida que ya no existe no rompe nada
+    assert compra.stats(items, date(2026, 12, 28), "mes", {"leche": "borrada"})["categorias"][0]["id"] == "lacteos"
+
+
+def test_rises():
+    def rises(*prices, day="2026-12-20"):
+        days = ["2026-10-01", "2026-10-20", "2026-11-10", "2026-11-25"][:len(prices) - 1] + [day]
+        items = [ticket(n, d, "mercadona", ("LECHE", 2, "ud", p, 2 * p)) for n, (d, p) in enumerate(zip(days, prices))]
+        return compra.stats(items, date(2026, 12, 28), "mes")["subidas"]
+    got = rises(1.0, 1.0, 1.1)
+    assert [(p["nombre"], p["antes"], p["precio"], p["cambio"]) for p in got] == [("Leche", 1.0, 1.1, 10)]
+    assert got[0]["al_mes"] == 0.3                         # 6 unidades en 2 meses con compras, a 0,10 más
+    assert rises(1.1, 0.8, 1.1) == []                      # se acabó una oferta: no es una subida
+    assert rises(1.0, 1.1) == []                           # solo dos compras
+    assert rises(1.0, 1.0, 1.01) == [] and rises(1.0, 1.0, 9.0) == []  # un céntimo; una cifra mal leída
+    assert rises(1.0, 1.0, 1.1, day="2026-11-05") == []    # hace más de un mes

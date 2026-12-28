@@ -212,12 +212,14 @@ class Store:
         data = data if isinstance(data, dict) else {}
         self.items: list[dict] = [t for t in data.get("tickets") or [] if isinstance(t, dict) and t.get("id")]
         self.mail: dict = data.get("correo") if isinstance(data.get("correo"), dict) else {}
+        # Las categorías elegidas a mano en «La compra» (app/compra.py): producto → categoría
+        self.categories: dict[str, str] = data.get("categorias") if isinstance(data.get("categorias"), dict) else {}
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".tickets-")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"tickets": self.items, "correo": self.mail}, f, ensure_ascii=False)
+            json.dump({"tickets": self.items, "correo": self.mail, "categorias": self.categories}, f, ensure_ascii=False)
         os.replace(tmp, self.path)
 
     def add(self, data: bytes, received: datetime | None = None, market: str | None = None) -> tuple[dict, bool]:
@@ -257,6 +259,11 @@ class Store:
                 t.update(total=info["total"], productos=info["productos"], cuadra=info["cuadra"], lectura=LECTURA)
                 self.save()
         return changed
+
+    def set_category(self, name: str, to: str | None) -> None:
+        with self.lock:
+            self.categories = compra.choose(self.items, self.categories, name, to)
+            self.save()
 
     def pdf(self, ticket_id: str) -> bytes:
         if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera
