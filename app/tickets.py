@@ -38,6 +38,7 @@ from . import config
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
 EVERY_S = 30 * 60
+LECTURA = 2  # súbelo si cambia cómo se calcula el importe de DÍA: al arrancar se releen los guardados
 MAX_PDF = 10 * 1024 * 1024
 MAX_MESSAGE = 20 * 1024 * 1024
 MESES_ATRAS = 12           # hasta dónde mira en el buzón, también la primera vez
@@ -158,17 +159,21 @@ def read(data: bytes) -> dict:
 
 
 def _checked_total(text: str, total: float | None) -> float | None:
-    """Al leer una imagen puede bailar una cifra: el total ha de salir dos veces, o cuadrar con las cuentas del ticket
+    """Lo pagado: el total menos el monedero de DÍA. Al leer una imagen puede bailar una cifra: el total ha de salir dos veces, o cuadrar con las cuentas del ticket
     (lo que costaba sin promociones menos los descuentos, o la suma de las formas de pago). Si no, None."""
     def between(start: str, end: str) -> list[float]:
         part = re.search(start + r"(.*?)" + end, text, re.I | re.S)
         return [abs(_amount(a)) for a in re.findall(_AMOUNT, part.group(1))] if part else []
     full = between(r"\bsin\s+promociones", r"\btotal\s+a\s+pagar")
-    ways = [total, round(full[0] - sum(full[1:]), 2) if full else None,
-            round(sum(between(r"\bforma\s+de\s+pago", r"\bproductos\s+vendidos")), 2) or None]
-    if total is not None and [_amount(a) for a in re.findall(_AMOUNT, text)].count(total) >= 2:
+    paid = round(sum(between(r"\bforma\s+de\s+pago", r"\bproductos\s+vendidos")), 2) or None
+    ways = [total, round(full[0] - sum(full[1:]), 2) if full else None, paid]
+    if total is None or [_amount(a) for a in re.findall(_AMOUNT, text)].count(total) < 2:
+        total = next((v for v in ways if v is not None and ways.count(v) >= 2), None)
+    if total is None or not re.search(r"\bmonedero\b", text, re.I):
         return total
-    return next((v for v in ways if v is not None and ways.count(v) >= 2), None)
+    # Con monedero, las formas de pago tienen que sumar el total: así se sabe que su importe está bien leído
+    wallet = [_amount(a) for a in re.findall(r"\bmonedero\b[^\n]*?" + _AMOUNT, text, re.I)]
+    return round(total - sum(wallet), 2) if wallet and paid == total else None
 
 
 def parse(text: str) -> dict:
@@ -228,7 +233,7 @@ class Store:
                 if t["id"] == ticket_id or (info["numero"] and (t["super"], t.get("numero")) == (market, info["numero"])):
                     return t, False
             when = info["fecha"] or (received or datetime.now(config.zone()).replace(tzinfo=None)).isoformat(timespec="minutes")
-            ticket = {"id": ticket_id, **info, "super": market, "fecha": when}
+            ticket = {"id": ticket_id, **info, "super": market, "fecha": when, "lectura": LECTURA}
             self.dir.mkdir(parents=True, exist_ok=True)
             (self.dir / f"{ticket_id}.pdf").write_bytes(data)
             self.items.append(ticket)
@@ -236,19 +241,20 @@ class Store:
         return ticket, True
 
     def retry(self) -> int:
-        """Vuelve a leer los que quedaron «sin importe», por si esta versión ya los entiende. Devuelve cuántos ha resuelto."""
-        solved = 0
-        for t in [t for t in self.items if t["total"] is None]:
+        """Vuelve a leer los que quedaron «sin importe» y los de DÍA leídos con otra versión. Devuelve cuántos cambian."""
+        changed = 0
+        for t in [t for t in self.items if t["total"] is None or (t["super"] == "dia" and t.get("lectura") != LECTURA)]:
             try:
-                total = read(self.pdf(t["id"]))["total"]
+                info = read(self.pdf(t["id"]))
             except (KeyError, ValueError):
                 continue
-            if total is not None:
-                with self.lock:
-                    t["total"] = total
-                    self.save()
-                solved += 1
-        return solved
+            if not info["super"]:  # no se ha podido leer ahora: se queda como estaba
+                continue
+            with self.lock:
+                changed += t["total"] != info["total"]
+                t.update(total=info["total"], lectura=LECTURA)
+                self.save()
+        return changed
 
     def pdf(self, ticket_id: str) -> bytes:
         if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera

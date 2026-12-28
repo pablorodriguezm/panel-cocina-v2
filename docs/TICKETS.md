@@ -65,7 +65,7 @@ Se envía la carpeta entera cada vez; lo que ya está no se duplica. Si un enví
   da por bueno si aparece dos veces o si cuadra con las cuentas del ticket (lo que costaba sin promociones menos los
   descuentos, o la suma de las formas de pago); si no, «sin importe». Los que queden así se vuelven a leer al
   arrancar el servidor.
-- Con descuentos cuenta el «Total a pagar», también la parte pagada con el monedero de DÍA.
+- Cuenta lo pagado de verdad: el «Total a pagar», ya con los descuentos, menos lo que salga del monedero de DÍA.
 - Con `?super=dia` en la dirección se guarda aunque no se reconozca de qué súper es.
 
 ## Qué se guarda

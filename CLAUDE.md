@@ -116,7 +116,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   los PDF (12 meses de resumen; los PDF no se borran). Mercadona los manda por correo y el servidor los recoge por IMAP
   en solo lectura (`TICKETS_IMAP_*`); el usuario quiere que sea autónomo, sin pasarlos él. DÍA: su web rechaza
   a los programas y no se sortea; el usuario comparte el PDF desde su app a una carpeta del iPhone y un Atajo la envía en casa
-  (`POST /api/tickets`). Ese PDF es una imagen: se lee con Tesseract. No quiere registrar pagos con Apple Pay. Si
+  (`POST /api/tickets`). Ese PDF es una imagen: se lee con Tesseract, y cuenta lo pagado sin el monedero de DÍA. No quiere registrar pagos con Apple Pay. Si
   no se encuentra el total, «sin importe»: nunca se inventa. El repositorio es público: ni tickets ni datos suyos en él.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al
   Synology (SMB, carpeta `copias-zimaos`) los volcados de todas las bases PostgreSQL, `/DATA/AppData` y los volúmenes
