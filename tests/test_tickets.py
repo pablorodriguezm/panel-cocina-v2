@@ -76,6 +76,52 @@ def test_picture_ticket(tmp_path, monkeypatch):
     assert tickets.read(blank)["total"] is None                 # el total no se confirma: no se inventa
 
 
+DIA_DISCOUNT = """Total sin promociones {full} €
+Ofertas y cupones -0,50 €
+Total a pagar {total} €
+Forma de pago
+MI MONEDERO .2,00 €
+Tarjeta Tef {card} €
+Productos vendidos por Dia
+PAN 1 ud 0,99 € 0,99€ A
+"""
+
+
+def test_discount_total(monkeypatch):
+    """Con un descuento el total sale una sola vez: se comprueba con las cuentas del ticket."""
+    def total(**kw):
+        monkeypatch.setattr(tickets, "ocr", lambda data: DIA_DISCOUNT.format(**{"full": "9,00", "total": "8,50", "card": "6,50", **kw}))
+        return tickets.read(pdf())["total"]
+    assert total() == 8.5
+    assert total(card="650") == 8.5 and total(full="900") == 8.5  # basta con que cuadre una de las dos
+    assert total(total="0,50") == 8.5                             # el total mal leído, pero las dos cuentas coinciden
+    assert total(total="3,50", card="650") is None                # nada lo confirma
+
+
+def test_retry_without_amount(tmp_path, monkeypatch):
+    monkeypatch.setattr(tickets, "ocr", lambda data: DIA_DISCOUNT.format(full="900", total="8,50", card="650"))
+    s = tickets.Store(tmp_path / "t.json")
+    assert s.add(pdf())[0]["total"] is None and s.retry() == 0
+    monkeypatch.setattr(tickets, "ocr", lambda data: DIA_DISCOUNT.format(full="9,00", total="8,50", card="6,50"))
+    assert s.retry() == 1 and tickets.Store(tmp_path / "t.json").items[0]["total"] == 8.5
+
+
+def test_dotted_leaders():
+    """Los puntos entre el concepto y el importe se borran; el texto se queda."""
+    import io
+    from PIL import Image, ImageDraw
+    img = Image.new("L", (600, 60), 255)
+    d = ImageDraw.Draw(img)
+    d.text((10, 20), "Total iiiiiiiiii", fill=60)
+    for x in range(200, 500, 6):
+        d.rectangle((x, 30, x + 2, 31), fill=60)
+    raw = io.BytesIO()
+    img.save(raw, "PNG")
+    clean = Image.open(io.BytesIO(tickets._no_leaders(raw.getvalue())))
+    assert clean.crop((210, 0, 490, 60)).getextrema() == (255, 255)
+    assert clean.crop((0, 0, 190, 60)).tobytes() == img.crop((0, 0, 190, 60)).tobytes()
+
+
 def test_no_tesseract(monkeypatch):
     monkeypatch.setenv("PATH", "")
     assert tickets.ocr(pdf("hola")) == ""

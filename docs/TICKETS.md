@@ -62,7 +62,10 @@ Para usarlo: app de DÍA → el ticket → descargar o compartir → «Guardar t
 Se envía la carpeta entera cada vez; lo que ya está no se duplica. Si un envío falla, va en el siguiente.
 
 - El PDF de DÍA es una **imagen**: el servidor la lee (Tesseract) y saca la fecha, el número y el total. El total solo se
-  da por bueno si aparece al menos dos veces en el ticket; si no, «sin importe».
+  da por bueno si aparece dos veces o si cuadra con las cuentas del ticket (lo que costaba sin promociones menos los
+  descuentos, o la suma de las formas de pago); si no, «sin importe». Los que queden así se vuelven a leer al
+  arrancar el servidor.
+- Con descuentos cuenta el «Total a pagar», también la parte pagada con el monedero de DÍA.
 - Con `?super=dia` en la dirección se guarda aunque no se reconozca de qué súper es.
 
 ## Qué se guarda
