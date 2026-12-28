@@ -167,7 +167,7 @@ def tickets(target) -> None:
         return out.getvalue()
 
     target.store.items, target.store.pdf = items, pdf
-    target.configured = lambda: True
+    target.configured, target.store.save = lambda: True, lambda: None
 
 
 def reminders() -> dict:

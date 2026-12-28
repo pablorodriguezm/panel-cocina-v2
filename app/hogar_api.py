@@ -13,6 +13,7 @@ GET  /api/hogar-completo/camara/{id} y /caratula/{id} → imágenes, bajadas por
 POST /api/hogar-completo/orden           → {entidad, accion, valor…}
 POST /api/hogar-completo/apagar-luces    → {estancia} o toda la casa
 POST /api/hogar-completo/favorito y /ocultar → {entidad, puesto}
+POST /api/hogar-completo/compra/categoria → {producto, categoria}; sin categoria, la automática
 POST /api/hogar-completo/entrar {usuario, clave} y /salir
 """
 from __future__ import annotations
@@ -165,9 +166,21 @@ async def energy_use(request: Request, que: str = "casa", periodo: str = "dia", 
 async def shopping(request: Request, periodo: str = "12m", _: str = Depends(user)):
     if periodo not in compra.PERIODOS:
         raise HTTPException(400, "Se esperaba periodo: mes, 3m o 12m")
-    items, today = request.app.state.receipts(), datetime.now(config.zone()).date()
+    store, today = request.app.state.receipts(), datetime.now(config.zone()).date()
     return JSONResponse({"supers": {k: {"nombre": s["nombre"], "color": s["color"]} for k, s in tickets.SUPERS.items()},
-                         **await asyncio.to_thread(compra.stats, list(items), today, periodo)}, headers=PRIVATE)
+                         **await asyncio.to_thread(compra.stats, list(store.items), today, periodo, store.categories)}, headers=PRIVATE)
+
+
+@router.post("/compra/categoria")
+async def product_category(body: dict, request: Request, _: str = Depends(user)):
+    name, to = body.get("producto"), body.get("categoria")
+    if not isinstance(name, str) or not (to is None or isinstance(to, str)):
+        raise HTTPException(400, "Se esperaba producto y categoria")
+    try:
+        await asyncio.to_thread(request.app.state.receipts().set_category, name, to)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 async def _heating(h: hogar.Hogar) -> dict:

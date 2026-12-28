@@ -70,8 +70,8 @@ Se envía la carpeta entera cada vez; lo que ya está no se duplica. Si un enví
 
 ## Estadísticas de la compra
 
-En la casa completa (`/casa` → Inicio → **La compra**), que pide clave: lo que más se compra (por veces o por gasto), los
-cambios de precio y el total de cada año, en este mes, 3 meses o 12. En la tablet no sale ningún producto; solo el total
+En la casa completa (`/casa` → Inicio → **La compra**), que pide clave: lo que más se compra (por veces o por gasto), el
+gasto por categorías, lo que ha subido de precio y el total de cada año, en este mes, 3 meses o 12. En la tablet no sale ningún producto; solo el total
 del año, en «Mes a mes» (`app/compra.py`).
 
 - Los productos se leen de cada PDF. Los de los tickets ya guardados se leen solos al arrancar el servidor.
@@ -79,6 +79,11 @@ del año, en «Mes a mes» (`app/compra.py`).
   cambia el nombre, también.
 - Los de DÍA salen de una imagen: si la suma no cuadra con el total del ticket, la página lo dice.
 - El gasto por producto no descuenta el monedero de DÍA; lo gastado y el total del año, sí.
+- **En qué se va:** el gasto por categorías, con su evolución de 12 meses. La categoría sale de las palabras del nombre
+  (`app/categorias.yaml`); si no acierta, toca el producto y elige otra. Se guarda en `/data/tickets.json` y vale también
+  para las próximas compras.
+- **Ha subido:** lo comprado al menos tres veces en 12 meses cuya última compra, de hace menos de 30 días, costó más que
+  todas las anteriores (un 2 % o más). Que acabe una oferta no cuenta. También se avisa en Inicio de la casa completa.
 - «Cambios de precio» compara la primera y la última compra del periodo. Los de más del doble o menos de la mitad no
   salen: suelen ser una cifra mal leída.
 

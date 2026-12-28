@@ -275,6 +275,7 @@ function viewHome() {
   const list = doors(), opened = list.filter(isOpen), lost = list.filter((e) => e.tipo === "lock" && !e.disponible);
   const all = remote("/todo", 60000).data?.entidades || [];
   const people = all.filter((e) => domain(e.id) === "person"), weather = all.find((e) => domain(e.id) === "weather");
+  const up = remote("/compra?periodo=12m", 1800000).data?.subidas.length;
   const pending = all.filter((e) => domain(e.id) === "update" && e.estado === "on").length, low = lowBatteries(all).length;
   return `<div class="home-top"><h1>${hour < 6 || hour >= 21 ? "Buenas noches" : hour < 14 ? "Buenos días" : "Buenas tardes"}</h1><button class="face" style="--c:${esc(me?.color || "#6E6358")}" data-do="ajustes" aria-label="Ajustes">${esc((me?.nombre || data.usuario)[0].toUpperCase())}</button></div>
     ${weather ? `<p class="soft" style="margin-top:4px">${esc(rawStatus(weather))}</p>` : ""}
@@ -287,7 +288,7 @@ function viewHome() {
     <div class="cols home"><div class="a">${section("", "Favoritos", data.favoritos.length ? grid(data.favoritos.map((id) => data.entidades[id]).filter(Boolean).map((e) => pill(e, true)).join("")) : '<p class="empty">Mantén pulsado un dispositivo y toca «Añadir a favoritos» para tenerlo aquí.</p>')}</div>
     <div class="b">${section("", "Sonando", grid(every().filter((e) => e.tipo === "media_player" && e.estado === "playing").map(mediaPill).join(""), "wide"))}${wide() ? homeExtras() : ""}</div>
     <div class="c">${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}
-      ${section("", "La compra", grid(`<button class="pill" data-go="compra">${svg("receipt")}<span class="t"><b>Estadísticas</b><small>Lo que más compráis y lo gastado</small></span></button>`, "wide"))}</div></div>`;
+      ${section("", "La compra", grid(`<button class="pill" data-go="compra">${svg("receipt")}<span class="t"><b>Estadísticas</b><small>${up ? `${up} ${up === 1 ? "producto ha subido" : "productos han subido"} de precio` : "Lo que más compráis y lo gastado"}</small></span></button>`, "wide"))}</div></div>`;
 }
 
 // Al lado, cuando hay sitio: el consumo de hoy y las cámaras
@@ -433,14 +434,36 @@ function viewShop() {
   const moved = d.productos.filter((p) => Math.abs(p.cambio || 0) >= 2).sort((a, b) => Math.abs(b.cambio) - Math.abs(a.cambio)).slice(0, 8);
   const unit = (p) => p.medida === "kg" ? "/kg" : "", s = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const notes = [d.sin_leer ? `${s(d.sin_leer, "ticket", "tickets")} sin productos leídos` : "", d.a_medias ? `en ${s(d.a_medias, "ticket", "tickets")} puede faltar o sobrar algún producto` : ""].filter(Boolean).join("; ");
+  const item = (p, n) => `<button data-do="producto" data-nombre="${esc(p.nombre)}">${dot(p)}<span class="t">${esc(p.nombre)}<small>${esc(d.supers[p.super].nombre)} · ${much(p)}</small></span><span class="n">${n}</span></button>`;
+  const price = (p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${eur(p.antes)} → ${eur(p.precio)}${unit(p)}${p.al_mes >= 0.05 ? ` · unos ${eur(p.al_mes)} más al mes` : ""}</small></span><span class="n ${p.cambio > 0 ? "lead" : ""}">${p.cambio > 0 ? "+" : "−"}${Math.abs(p.cambio)} %</span></div>`;
+  const most = Math.max(1, ...d.categorias.map((k) => k.importe));
+  const group = (k) => {
+    const top = Math.max(1, ...k.meses.map((m) => m.importe)), mine = d.productos.filter((p) => p.categoria === k.id).sort((a, b) => b.importe - a.importe);
+    const month = (m) => parseDay(`${m}-01`).toLocaleDateString("es-ES", { month: "long" });
+    return `<details class="session shop-cat" data-keep="compra-${esc(k.id)}"><summary><span class="t"><span class="row"><b>${esc(k.nombre)}</b><b>${eur(k.importe)}</b></span><span class="shop-bar"><i style="width:${Math.max(0, k.importe) / most * 100}%"></i></span><small class="soft">${k.pct} %${shop.periodo === "mes" ? "" : ` · ${eur(k.al_mes)} al mes`}</small></span>${svg("chev", "chev")}</summary>
+      <div class="shop-months" role="img" aria-label="${esc(k.nombre)}, mes a mes: ${k.meses.map((m) => `${month(m.mes)}, ${eur(m.importe)}`).join("; ")}">${k.meses.map((m) => `<span><em>${m.importe >= 0.5 ? Math.round(m.importe) : ""}</em><i style="height:${Math.max(0, m.importe) / top * 70}px"></i><small>${month(m.mes)[0].toUpperCase()}</small></span>`).join("")}</div>
+      ${mine.length ? `<div class="box" style="margin-bottom:16px">${mine.map((p) => item(p, eur(p.importe))).join("")}</div>` : '<p class="soft" style="padding-bottom:14px">Nada en este periodo.</p>'}</details>`;
+  };
   return `${top}<div class="cols climate" style="margin-top:22px"><div class="a"><p class="soft">Gastado</p><p class="hero">${num(d.gastado, 2)}<small class="soft">€</small></p>
     <p class="soft">${s(d.compras, "compra", "compras")}${d.media != null ? ` · ${eur(d.media)} de media` : ""}${d.cada_dias ? ` · una cada ${num(d.cada_dias)} días` : ""}</p>
-    <h3 style="margin-top:28px">Por año</h3><div class="plain">${d.anos.map((y) => `<div><span class="t soft">${y.ano}</span><b>${eur(y.total)}</b></div>`).join("") || '<p class="soft">Aún no hay tickets.</p>'}</div></div>
+    ${d.subidas.length ? `<h3 style="margin:28px 0 4px">Ha subido</h3><p class="soft" style="margin-bottom:12px">Lo que compráis a menudo y este último mes ha costado más que nunca en 12 meses.</p><div class="box">${d.subidas.map(price).join("")}</div>` : ""}
+    <h3 style="margin-top:28px">En qué se va</h3>${d.categorias.map(group).join("") || '<p class="soft">Aún no hay productos.</p>'}</div>
     <div class="b"><h3 style="margin-bottom:12px">Lo que más compráis</h3><div class="tabs" role="tablist" aria-label="Orden">${tab("orden", "veces", "Más veces")}${tab("orden", "importe", "Más gasto")}</div>
-    ${rows.length ? `<div class="box" style="margin-top:14px">${rows.map((p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${esc(d.supers[p.super].nombre)} · ${much(p)}</small></span><span class="n">${shop.orden === "importe" ? eur(p.importe) : s(p.veces, "vez", "veces")}</span></div>`).join("")}</div>
+    ${rows.length ? `<div class="box" style="margin-top:14px">${rows.map((p) => item(p, shop.orden === "importe" ? eur(p.importe) : s(p.veces, "vez", "veces"))).join("")}</div>
       ${list.length > 12 ? `<button class="more" style="margin-top:12px" data-do="compra" data-key="todos" data-value="${shop.todos ? "" : "1"}">${shop.todos ? "Ver menos" : `Ver los ${list.length}`}</button>` : ""}` : '<p class="empty">Sin productos en este periodo.</p>'}
     ${notes ? `<p class="soft" style="margin-top:14px">${notes[0].toUpperCase()}${notes.slice(1)}.</p>` : ""}</div>
-    <div class="c">${moved.length ? `<h3 style="margin-bottom:12px">Cambios de precio</h3><div class="box">${moved.map((p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${eur(p.antes)} → ${eur(p.precio)}${unit(p)}</small></span><span class="n ${p.cambio > 0 ? "lead" : ""}">${p.cambio > 0 ? "+" : "−"}${Math.abs(p.cambio)} %</span></div>`).join("")}</div>` : ""}</div></div>`;
+    <div class="c">${moved.length ? `<h3 style="margin-bottom:12px">Cambios de precio</h3><div class="box">${moved.map((p) => price({ ...p, al_mes: 0 })).join("")}</div>` : ""}
+    <h3 style="margin-top:28px">Por año</h3><div class="plain">${d.anos.map((y) => `<div><span class="t soft">${y.ano}</span><b>${eur(y.total)}</b></div>`).join("") || '<p class="soft">Aún no hay tickets.</p>'}</div></div></div>`;
+}
+
+// La ficha de un producto: su categoría, que se puede cambiar
+function openProduct(name) {
+  const d = cache[`/compra?periodo=${shop.periodo}`]?.data, p = d?.productos.find((x) => x.nombre === name);
+  if (!p) return;
+  open = {};
+  $("#sheet").innerHTML = `${sheetHead(p.nombre, `${d.supers[p.super].nombre} · ${p.veces} ${p.veces === 1 ? "vez" : "veces"} · ${eur(p.importe)}`)}
+    <div class="field"><span>Categoría</span>${chips(d.todas.map((k) => `<button class="chip" aria-pressed="${k.id === p.categoria}" data-do="categoria" data-nombre="${esc(p.nombre)}" data-id="${esc(k.id)}">${esc(k.nombre)}</button>`).join(""))}</div>`;
+  if (!$("#sheet").open) $("#sheet").showModal();
 }
 
 // ---------- Clima ----------
@@ -713,6 +736,12 @@ const ACTIONS = {
   mostrar: async (b) => { await api("/ocultar", { entidad: b.dataset.id, puesto: false }); $("#sheet").close(); await load(); },
   salir: async () => { await api("/salir", {}); showLogin(); },
   sala: (b) => { heatRoom = b.dataset.id; render(); },
+  producto: (b) => openProduct(b.dataset.nombre),
+  categoria: async (b) => {
+    await api("/compra/categoria", { producto: b.dataset.nombre, categoria: b.dataset.id });
+    Object.keys(cache).filter((k) => k.startsWith("/compra?")).forEach((k) => { cache[k].at = 0; });
+    $("#sheet").close(); toast(`${b.dataset.nombre}: ${b.textContent}`); render();
+  },
   compra: (b) => { shop[b.dataset.key] = b.dataset.value; render(); },
   energia: (b) => { energy.que = b.dataset.que; if (route().tab !== "energia") { energy.periodo = "mes"; energy.dia = null; location.hash = "energia"; } else render(); },
   mover: (b) => { moveDay(+b.dataset.dir); render(); },
