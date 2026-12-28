@@ -113,7 +113,7 @@ def _no_leaders(png: bytes) -> bytes:
     img = Image.open(io.BytesIO(png)).convert("L")
     w, h = img.size
     ink = img.point(lambda v: 0 if v < 170 else 255).tobytes()
-    for y in range(8, h - 6):
+    for y in range(8, h - 10):
         for run in _LEADER.finditer(ink, y * w, (y + 1) * w):
             dots = [(m.start(), m.end()) for m in re.finditer(rb"\x00+", run.group())]
             first = 0
@@ -122,7 +122,7 @@ def _no_leaders(png: bytes) -> bytes:
                 if i < len(dots) and all(abs((dots[i][k] - dots[i - 1][k]) - (dots[first + 1][k] - dots[first][k])) <= 1 for k in (0, 1)):
                     continue
                 a, b = run.start() - y * w + dots[first][0], run.start() - y * w + dots[i - 1][1]
-                if i - first >= 12 and all(b"\x00" not in ink[v * w + a:v * w + b] for v in (y - 8, y + 6)):
+                if i - first >= 12 and all(b"\x00" not in ink[v * w + a:v * w + b] for v in (*range(y - 8, y - 3), *range(y + 4, y + 9))):
                     img.paste(255, (a, y - 2, b, y + 3))
                 first = i
     out = io.BytesIO()

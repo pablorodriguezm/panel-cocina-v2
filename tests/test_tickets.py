@@ -109,10 +109,10 @@ def test_retry_without_amount(tmp_path, monkeypatch):
 def test_dotted_leaders():
     """Los puntos entre el concepto y el importe se borran; el texto se queda."""
     import io
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageFont
     img = Image.new("L", (600, 60), 255)
     d = ImageDraw.Draw(img)
-    d.text((10, 20), "Total iiiiiiiiii", fill=60)
+    d.text((10, 4), "Total iiiiiiiiiiiii", fill=60, font=ImageFont.load_default(24))  # el tamaño que tiene en el ticket
     for x in range(200, 500, 6):
         d.rectangle((x, 30, x + 2, 31), fill=60)
     raw = io.BytesIO()
