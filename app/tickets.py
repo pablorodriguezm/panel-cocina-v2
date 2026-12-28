@@ -32,11 +32,13 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import pypdfium2
+from PIL import Image
 
 from . import config
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
 EVERY_S = 30 * 60
+LECTURA = 2  # súbelo si cambia cómo se calcula el importe de DÍA: al arrancar se releen los guardados
 MAX_PDF = 10 * 1024 * 1024
 MAX_MESSAGE = 20 * 1024 * 1024
 MESES_ATRAS = 12           # hasta dónde mira en el buzón, también la primera vez
@@ -57,6 +59,7 @@ _TOTALS = [re.compile(p + r"[\s:._…]*" + _AMOUNT, re.I) for p in (
 _DATE = re.compile(r"\b(\d{2})[/-](\d{2})[/-](\d{4}|\d{2})\b(?:\D{0,12}?(\d{1,2}):(\d{2}))?")
 _DIA_ID = re.compile(r"\bES-\d{5}-\d{2}-\d{8}-\d{8}-\d{6}\b")  # el número único de DÍA
 _NUMBER = re.compile(r"FACTURA\s+SIMPLIFICADA\s*:?\s*(?:N[º°o.*?]*\s*)?([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)", re.I)
+_LEADER = re.compile(rb"(?:\x00{1,7}\xff{1,9}){12,}")
 _pdfium = threading.Lock()  # PDFium no admite dos hilos a la vez
 
 
@@ -106,13 +109,35 @@ def _amount(text: str) -> float:
     return round(float(text.replace(".", "").replace(",", ".") if "," in text else text), 2)
 
 
+def _no_leaders(png: bytes) -> bytes:
+    """Borra las líneas de puntos entre un concepto y su importe: Tesseract las lee como letras y estropea la cifra."""
+    img = Image.open(io.BytesIO(png)).convert("L")
+    w, h = img.size
+    ink = img.point(lambda v: 0 if v < 170 else 255).tobytes()
+    for y in range(8, h - 10):
+        for run in _LEADER.finditer(ink, y * w, (y + 1) * w):
+            dots = [(m.start(), m.end()) for m in re.finditer(rb"\x00+", run.group())]
+            first = 0
+            for i in range(1, len(dots) + 1):
+                # Una línea de puntos: todos iguales, a la misma distancia y sin nada encima ni debajo. Un texto, no
+                if i < len(dots) and all(abs((dots[i][k] - dots[i - 1][k]) - (dots[first + 1][k] - dots[first][k])) <= 1 for k in (0, 1)):
+                    continue
+                a, b = run.start() - y * w + dots[first][0], run.start() - y * w + dots[i - 1][1]
+                if i - first >= 12 and all(b"\x00" not in ink[v * w + a:v * w + b] for v in (*range(y - 8, y - 3), *range(y + 4, y + 9))):
+                    img.paste(255, (a, y - 2, b, y + 3))
+                first = i
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
 def ocr(data: bytes) -> str:
     """El texto de un PDF que es una imagen (el de la app de DÍA), con Tesseract. «» si no se puede."""
     out = []
     try:
         for n in range(3):
             png, pages = pdf_page(data, n, tallest=20000)
-            r = subprocess.run(["tesseract", "-", "-", "-l", "spa", "--psm", "6"], input=png, capture_output=True, timeout=60,
+            r = subprocess.run(["tesseract", "-", "-", "-l", "spa", "--psm", "6"], input=_no_leaders(png), capture_output=True, timeout=60,
                                check=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
             out.append(r.stdout.decode("utf-8", "replace"))
             if n + 1 >= pages:
@@ -129,10 +154,26 @@ def read(data: bytes) -> dict:
         return parse(text)
     text = ocr(data)
     info = parse(text)
-    # Al leer una imagen puede bailar una cifra: el total sale varias veces en un ticket, y han de coincidir dos
-    if info["total"] is not None and [_amount(a) for a in re.findall(_AMOUNT, text)].count(info["total"]) < 2:
-        info["total"] = None
+    info["total"] = _checked_total(text, info["total"])
     return info
+
+
+def _checked_total(text: str, total: float | None) -> float | None:
+    """Lo pagado: el total menos el monedero de DÍA. Al leer una imagen puede bailar una cifra: el total ha de salir dos veces, o cuadrar con las cuentas del ticket
+    (lo que costaba sin promociones menos los descuentos, o la suma de las formas de pago). Si no, None."""
+    def between(start: str, end: str) -> list[float]:
+        part = re.search(start + r"(.*?)" + end, text, re.I | re.S)
+        return [abs(_amount(a)) for a in re.findall(_AMOUNT, part.group(1))] if part else []
+    full = between(r"\bsin\s+promociones", r"\btotal\s+a\s+pagar")
+    paid = round(sum(between(r"\bforma\s+de\s+pago", r"\bproductos\s+vendidos")), 2) or None
+    ways = [total, round(full[0] - sum(full[1:]), 2) if full else None, paid]
+    if total is None or [_amount(a) for a in re.findall(_AMOUNT, text)].count(total) < 2:
+        total = next((v for v in ways if v is not None and ways.count(v) >= 2), None)
+    if total is None or not re.search(r"\bmonedero\b", text, re.I):
+        return total
+    # Con monedero, las formas de pago tienen que sumar el total: así se sabe que su importe está bien leído
+    wallet = [_amount(a) for a in re.findall(r"\bmonedero\b[^\n]*?" + _AMOUNT, text, re.I)]
+    return round(total - sum(wallet), 2) if wallet and paid == total else None
 
 
 def parse(text: str) -> dict:
@@ -192,12 +233,28 @@ class Store:
                 if t["id"] == ticket_id or (info["numero"] and (t["super"], t.get("numero")) == (market, info["numero"])):
                     return t, False
             when = info["fecha"] or (received or datetime.now(config.zone()).replace(tzinfo=None)).isoformat(timespec="minutes")
-            ticket = {"id": ticket_id, **info, "super": market, "fecha": when}
+            ticket = {"id": ticket_id, **info, "super": market, "fecha": when, "lectura": LECTURA}
             self.dir.mkdir(parents=True, exist_ok=True)
             (self.dir / f"{ticket_id}.pdf").write_bytes(data)
             self.items.append(ticket)
             self.save()
         return ticket, True
+
+    def retry(self) -> int:
+        """Vuelve a leer los que quedaron «sin importe» y los de DÍA leídos con otra versión. Devuelve cuántos cambian."""
+        changed = 0
+        for t in [t for t in self.items if t["total"] is None or (t["super"] == "dia" and t.get("lectura") != LECTURA)]:
+            try:
+                info = read(self.pdf(t["id"]))
+            except (KeyError, ValueError):
+                continue
+            if not info["super"]:  # no se ha podido leer ahora: se queda como estaba
+                continue
+            with self.lock:
+                changed += t["total"] != info["total"]
+                t.update(total=info["total"], lectura=LECTURA)
+                self.save()
+        return changed
 
     def pdf(self, ticket_id: str) -> bytes:
         if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera

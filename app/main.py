@@ -172,6 +172,7 @@ async def lifespan(_: FastAPI):
     state["tickets"] = tickets.Tickets()
     if DEMO:
         demo.tickets(state["tickets"])
+    retry_task = asyncio.create_task(asyncio.to_thread(state["tickets"].store.retry)) if not DEMO else None
     tickets_task = asyncio.create_task(state["tickets"].run()) if state["tickets"].configured() and not DEMO else None
     # «Ahora importa»: la potencia de los aparatos de ahora.ciclos cada 30 s, para avisar al terminar un ciclo
     state["cycles"] = ahora.Cycles(None if DEMO else ha)
