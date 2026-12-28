@@ -150,6 +150,8 @@ def test_endpoints(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "DATA_PATH", tmp_path / name)
     monkeypatch.setenv("PANEL_TOKEN", "t")
     with TestClient(main.app) as c:
+        for path in ("/", "/app.js", "/styles.css"):   # tras desplegar, nunca la página nueva con el código viejo
+            assert c.get(path).headers["cache-control"] == "no-cache"
         assert c.get("/api/tickets").json()["configurado"] is False
         assert c.post("/api/tickets", content=mercadona()).status_code == 401
         h = {"X-Panel-Token": "t"}

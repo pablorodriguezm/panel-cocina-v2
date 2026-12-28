@@ -47,6 +47,23 @@ class Refused(Exception):
     """DÍA no deja entrar o no contesta lo esperado; el texto se enseña en Avisos."""
 
 
+def sent_to(r: httpx.Response) -> str | None:
+    """A qué página manda DÍA en vez de contestar («/login» sin sesión). Al ser una petición de programa
+    (X-Requested-With) no usa un 302 sino un código propio, el 222, con la dirección en el cuerpo."""
+    if r.status_code == 401:
+        return "/login"
+    if r.is_redirect:
+        where = r.headers.get("location", "")
+    elif r.status_code == 222:
+        try:
+            where = str(_dict(r.json()).get("location") or "")
+        except ValueError:
+            where = ""
+    else:
+        return None
+    return httpx.URL(where).path[:60] or "/"  # solo la ruta: el resto puede llevar datos
+
+
 # ---------- El PDF ----------
 
 def _num(value) -> float | None:
@@ -146,7 +163,7 @@ def read_ticket(raw: dict) -> dict | None:
 class Dia:
     def __init__(self, store, path: Path | None = None, transport=None, pause: float = PAUSE_S):
         self.store, self.path, self.pause = store, path or DATA_PATH, pause
-        # Sin seguir redirecciones: sin sesión, la API manda a la página de entrada con un 302
+        # Sin seguir redirecciones: sin sesión, la API manda a la página de entrada (sent_to)
         self.client = httpx.AsyncClient(headers=HEADERS, timeout=30, follow_redirects=False, transport=transport)
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -203,13 +220,13 @@ class Dia:
 
     async def _page(self, offset: int, may_login: bool) -> dict:
         r = await self._get("/customer/current/tickets", {"offset": offset, "page_size": PAGE})
-        if (r.is_redirect or r.status_code == 401) and may_login:
+        if sent_to(r) and may_login:
             await self._login()
             r = await self._get("/customer/current/tickets", {"offset": offset, "page_size": PAGE})
         if r.status_code in (403, 429):
             raise Refused("DÍA no deja leer los tickets a un programa")
-        if r.is_redirect or r.status_code == 401:
-            raise Refused("DÍA no ha abierto la sesión")
+        if sent_to(r):
+            raise Refused(f"DÍA no enseña los tickets y manda a su página «{sent_to(r)}»")
         try:
             data = r.json() if r.is_success else None
         except ValueError:

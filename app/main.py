@@ -944,7 +944,7 @@ FRESH = {"Cache-Control": "no-cache"}
 class Web(StaticFiles):
     def file_response(self, full_path, *args, **kwargs):
         res = super().file_response(full_path, *args, **kwargs)
-        if Path(full_path).name.startswith("casa"):
+        if Path(full_path).suffix in (".html", ".js", ".css") or Path(full_path).name.startswith("casa"):
             res.headers.update(FRESH)
         return res
 
@@ -956,7 +956,7 @@ async def full_house():
 
 @app.get("/")
 async def index():
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "index.html", headers=FRESH)
 
 
 app.mount("/", Web(directory=WEB), name="web")
