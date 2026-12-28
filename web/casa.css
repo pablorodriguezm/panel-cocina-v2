@@ -215,3 +215,6 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 36px; border: 0; bo
   :is(.icon-btn, .menu button, nav button, .box > button, button.chip):hover:not(:disabled, [aria-current], .on, [aria-pressed="true"]) { background: var(--fill); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* La compra: el color del súper delante de cada producto */
+.shop-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }

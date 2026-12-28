@@ -3043,6 +3043,7 @@ function renderTickets() {
   const max = Math.max(1, ...d.meses.map((x) => x.total));
   $("tk-year").innerHTML = head("📊", "Mes a mes", "#6E6358",
     d.supers.map((s) => `<span class="tk-key" style="--tint:${esc(s.color)}">${esc(s.nombre)}</span>`).join(""))
+    + `<p class="tk-years">${(d.anos || []).slice(0, 2).map((y) => `<span>Total ${y.ano}: <b>${eur2(y.total)}</b></span>`).join("")}</p>`
     + `<div class="tk-bars">${d.meses.map((x, i) => `<button data-month="${x.mes}" class="${i === at ? "on" : ""}" aria-pressed="${i === at}" aria-label="${monthName(x.mes)}: ${eur2(x.total)}">
       <em>${x.total ? Math.round(x.total) : ""}</em><span class="tk-bar">${d.supers.map((s) =>
         `<i style="height:${Math.max(0, x.por[s.id].total) / max * 100}%;background:${esc(s.color)}"></i>`).join("")}</span>

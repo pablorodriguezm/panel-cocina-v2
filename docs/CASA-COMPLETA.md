@@ -22,6 +22,7 @@ Hace falta estar en la wifi de casa o en la VPN. No la publiques en Internet.
 | Estancias | Luces, escenas, clima, persianas, enchufes, música y TV, cámara y sensores. En «Más aquí», el resto de sus aparatos |
 | Clima | Una pestaña por habitación: consigna, curva de hoy frente a ayer, sesiones de calefacción, cambios de consigna y gas del mes. Debajo, el aire y los sensores |
 | Energía | Casa, Coche, Red y Gas por día, semana, mes o año, en kWh y €, con quién lo ha gastado |
+| La compra | Desde Inicio: lo que más se compra, los cambios de precio y lo gastado cada año, por los tickets del súper ([TICKETS.md](TICKETS.md)). La tablet no lo enseña |
 | Seguridad | Cámaras, puertas y ventanas, cerraduras, garaje y coche, y las detecciones de ayer y hoy |
 | Todo | Todas las entidades de HA por categorías, con buscador |
 
