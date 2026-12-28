@@ -48,6 +48,8 @@ class Web:
             assert json.loads(r.content) == {"email": "yo@example.com", "password": "secreta"}
             return httpx.Response(self.login, headers={"set-cookie": "sesion=buena; Path=/; Domain=www.dia.es"} if self.login == 200 else {}, json={})
         if "sesion=buena" not in r.headers.get("cookie", ""):
+            if "x-requested-with" in r.headers:                    # como dia.es: 222 a los programas, 302 a los demás
+                return httpx.Response(222, json={"location": "https://www.dia.es/login?redirect=/my-account"})
             return httpx.Response(302, headers={"location": "/login"})
         if path == "/customer/current/tickets":
             at = int(r.url.params["offset"])
@@ -108,6 +110,21 @@ def test_one_login_a_day(tmp_path, monkeypatch, code, words):
     d.data["huella"] = "otra"                                # clave cambiada en Portainer: al momento
     asyncio.run(d.refresh())
     assert web.logins == 3
+
+
+def test_sent_to():
+    assert dia.sent_to(httpx.Response(222, json={"location": "https://www.dia.es/login?redirect=/my-account"})) == "/login"
+    assert dia.sent_to(httpx.Response(302, headers={"location": "/condiciones?token=x"})) == "/condiciones"
+    assert dia.sent_to(httpx.Response(222, content=b"nada")) == "/"
+    assert dia.sent_to(httpx.Response(200, json={})) is None
+
+
+def test_login_without_session(tmp_path):
+    """Entra bien pero DÍA sigue sin enseñar los tickets: se dice, sin volver a probar."""
+    web = Web([])
+    d = client(tmp_path, lambda r: httpx.Response(200, json={}) if r.url.path.endswith("/login") else web(r))
+    asyncio.run(d.refresh())
+    assert "/login" in d.error
 
 
 def test_changed_web(tmp_path):
