@@ -3,8 +3,9 @@
 - Mercadona manda el ticket por correo: el servidor abre el buzón por IMAP cada media hora (TICKETS_IMAP_SERVIDOR,
   TICKETS_IMAP_USUARIO y TICKETS_IMAP_CLAVE en Portainer), busca los correos de Mercadona y se queda con el PDF. El
   buzón se abre en solo lectura: no marca como leído, no mueve y no borra nada.
-- DÍA no lo manda: se lee una vez al día de la cuenta del usuario en su web (app/dia.py).
-- `POST /api/tickets` admite además un PDF suelto (cabecera X-Panel-Token, por ejemplo desde un Atajo).
+- DÍA no lo manda y su web rechaza a los programas (docs/TICKETS.md): su PDF se comparte desde su app a una carpeta del
+  iPhone, y un Atajo envía la carpeta al panel (`POST /api/tickets`, cabecera X-Panel-Token). Ese PDF es una imagen sin
+  texto: se lee con Tesseract, y el total solo vale si sale al menos dos veces en el ticket.
 
 De cada PDF se leen la fecha, el número y el total. Si no se encuentra el total, el ticket se guarda igual y se dice
 «sin importe»: nunca se inventa. Los PDF viven en /data/tickets y no se borran. El WebView de Android no sabe enseñar
@@ -22,6 +23,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -31,7 +33,7 @@ from pathlib import Path
 
 import pypdfium2
 
-from . import config, dia
+from . import config
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
 EVERY_S = 30 * 60
@@ -44,15 +46,17 @@ LOG = logging.getLogger("panel.tickets")
 SUPERS = {
     "mercadona": {"nombre": "Mercadona", "color": "#2E9E5B", "texto": re.compile(r"MERCADONA|A-?46103834", re.I)},
     "dia": {"nombre": "DÍA", "color": "#D9483B",
-            "texto": re.compile(r"\bDIA RETAIL\b|DISTRIBUIDORA INTERNACIONAL DE ALIMENTACI[OÓ]N|A-?28164754", re.I)},
+            "texto": re.compile(r"\bDIA RETAIL\b|DISTRIBUIDORA INTERNACIONAL DE ALIMENTACI[OÓ]N|A-?28164754|vendidos por D[ií]a\b"
+                                r"|\bREF\.\s*DIA\b", re.I)},
 }
 _AMOUNT = r"(-?\d{1,3}(?:\.\d{3})+,\d{2}|-?\d+[.,]\d{2})(?!\d)"
 # De la más segura a la menos. «TOTAL» a secas no vale: en Mercadona es también la suma de las bases del IVA
-_TOTALS = [re.compile(p + r"\s*:?\s*" + _AMOUNT, re.I) for p in (
+_TOTALS = [re.compile(p + r"[\s:._…]*" + _AMOUNT, re.I) for p in (
     r"\bTOTAL\s*\(\s*(?:€|EUR)\s*\)", r"\bTOTAL\s+A\s+PAGAR(?:\s*\(?(?:€|EUR)\)?)?", r"\bTOTAL\s+COMPRA",
     r"\bIMPORTE\s+TOTAL", r"\bTARJETA\s+BANCARIA")]
 _DATE = re.compile(r"\b(\d{2})[/-](\d{2})[/-](\d{4}|\d{2})\b(?:\D{0,12}?(\d{1,2}):(\d{2}))?")
-_NUMBER = re.compile(r"FACTURA\s+SIMPLIFICADA\s*:?\s*(?:N[º°o.]*\s*)?([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)", re.I)
+_DIA_ID = re.compile(r"\bES-\d{5}-\d{2}-\d{8}-\d{8}-\d{6}\b")  # el número único de DÍA
+_NUMBER = re.compile(r"FACTURA\s+SIMPLIFICADA\s*:?\s*(?:N[º°o.*?]*\s*)?([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*)", re.I)
 _pdfium = threading.Lock()  # PDFium no admite dos hilos a la vez
 
 
@@ -82,7 +86,7 @@ def pdf_text(data: bytes) -> str:
             doc.close()
 
 
-def pdf_page(data: bytes, number: int) -> tuple[bytes, int]:
+def pdf_page(data: bytes, number: int, tallest: int = 6000) -> tuple[bytes, int]:
     """La página `number` (desde 0) como PNG y cuántas hay. IndexError si no existe."""
     with _pdfium:
         doc = pypdfium2.PdfDocument(data)
@@ -92,7 +96,7 @@ def pdf_page(data: bytes, number: int) -> tuple[bytes, int]:
             page = doc[number]
             w, h = page.get_size()
             out = io.BytesIO()
-            page.render(scale=min(4.0, 1100 / w, 6000 / h)).to_pil().convert("L").save(out, "PNG")
+            page.render(scale=min(4.0, 1100 / w, tallest / h), grayscale=True).to_pil().convert("L").save(out, "PNG")
             return out.getvalue(), len(doc)
         finally:
             doc.close()
@@ -100,6 +104,35 @@ def pdf_page(data: bytes, number: int) -> tuple[bytes, int]:
 
 def _amount(text: str) -> float:
     return round(float(text.replace(".", "").replace(",", ".") if "," in text else text), 2)
+
+
+def ocr(data: bytes) -> str:
+    """El texto de un PDF que es una imagen (el de la app de DÍA), con Tesseract. «» si no se puede."""
+    out = []
+    try:
+        for n in range(3):
+            png, pages = pdf_page(data, n, tallest=20000)
+            r = subprocess.run(["tesseract", "-", "-", "-l", "spa", "--psm", "6"], input=png, capture_output=True, timeout=60,
+                               check=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+            out.append(r.stdout.decode("utf-8", "replace"))
+            if n + 1 >= pages:
+                break
+    except (OSError, subprocess.SubprocessError) as e:
+        LOG.warning("No se puede leer la imagen de un ticket: %s", e.__class__.__name__)
+    return "\n".join(out)
+
+
+def read(data: bytes) -> dict:
+    """Los datos de un ticket en PDF, tenga texto o sea una imagen."""
+    text = pdf_text(data)
+    if text.strip():
+        return parse(text)
+    text = ocr(data)
+    info = parse(text)
+    # Al leer una imagen puede bailar una cifra: el total sale varias veces en un ticket, y han de coincidir dos
+    if info["total"] is not None and [_amount(a) for a in re.findall(_AMOUNT, text)].count(info["total"]) < 2:
+        info["total"] = None
+    return info
 
 
 def parse(text: str) -> dict:
@@ -112,10 +145,10 @@ def parse(text: str) -> dict:
             break
         except ValueError:
             continue
-    number = _NUMBER.search(text)
+    unique, number = _DIA_ID.search(text), _NUMBER.search(text)
     return {"super": next((k for k, s in SUPERS.items() if s["texto"].search(text)), None),
             "fecha": when.isoformat(timespec="minutes") if when else None,
-            "numero": number.group(1) if number else None, "total": total}
+            "numero": unique.group(0) if unique else number.group(1) if number else None, "total": total}
 
 
 # ---------- Guardado ----------
@@ -146,11 +179,14 @@ class Store:
 
     def add(self, data: bytes, received: datetime | None = None, market: str | None = None) -> tuple[dict, bool]:
         """Guarda un PDF. Devuelve el ticket y si es nuevo; ValueError si no es un ticket de un súper conocido."""
-        info = parse(pdf_text(data))
+        ticket_id = hashlib.sha256(data).hexdigest()[:16]
+        have = next((t for t in self.items if t["id"] == ticket_id), None)
+        if have:  # el Atajo manda la carpeta entera cada vez: sin volver a leerlo
+            return have, False
+        info = read(data)
         market = market or info["super"]
         if market not in SUPERS:
             raise ValueError("No se reconoce de qué súper es")
-        ticket_id = hashlib.sha256(data).hexdigest()[:16]
         with self.lock:
             for t in self.items:
                 if t["id"] == ticket_id or (info["numero"] and (t["super"], t.get("numero")) == (market, info["numero"])):
@@ -162,26 +198,6 @@ class Store:
             self.items.append(ticket)
             self.save()
         return ticket, True
-
-    def complete(self, market: str, number: str) -> bool:
-        """Si ese ticket ya está, con su detalle."""
-        return any(t["super"] == market and t.get("numero") == number and not t.get("a_medias") for t in self.items)
-
-    def put(self, market: str, number: str, when: datetime, total: float | None, data: bytes, complete: bool) -> bool:
-        """Guarda (o completa) un ticket del que ya se saben los datos. Devuelve si es nuevo."""
-        ticket_id = hashlib.sha256(f"{market}|{number}".encode()).hexdigest()[:16]
-        ticket = {"id": ticket_id, "super": market, "numero": number, "fecha": when.isoformat(timespec="minutes"), "total": total,
-                  **({} if complete else {"a_medias": True})}
-        with self.lock:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            (self.dir / f"{ticket_id}.pdf").write_bytes(data)
-            at = next((i for i, t in enumerate(self.items) if t["id"] == ticket_id), None)
-            if at is None:
-                self.items.append(ticket)
-            else:
-                self.items[at] = ticket
-            self.save()
-        return at is None
 
     def pdf(self, ticket_id: str) -> bytes:
         if not any(t["id"] == ticket_id for t in self.items):  # solo los de la lista: nunca una ruta cualquiera
@@ -243,8 +259,8 @@ def _senders() -> list[str]:
 class Tickets:
     def __init__(self, store: Store | None = None, connect=None):
         self.store = store or Store()
+        self.store.path.with_name("dia.json").unlink(missing_ok=True)  # la sesión que guardaba la antigua conexión con dia.es
         self.connect = connect or (lambda host: imaplib.IMAP4_SSL(host, timeout=30))
-        self.dia = dia.Dia(self.store)
         self.error: str | None = None
         self.updated: float | None = None
 
@@ -330,7 +346,7 @@ class Tickets:
     def status(self) -> dict:
         return {"configurado": self.configured(), "error": self.error, "actualizado": self.updated,
                 "tickets": len(self.store.items), "sin_importe": sum(t["total"] is None for t in self.store.items),
-                "no_reconocidos": self.store.mail.get("no_reconocidos", 0), "dia": self.dia.status()}
+                "no_reconocidos": self.store.mail.get("no_reconocidos", 0)}
 
     def view(self, today: date) -> dict:
         return {**self.status(),

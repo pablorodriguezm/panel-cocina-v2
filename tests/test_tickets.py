@@ -1,3 +1,4 @@
+import re
 import imaplib
 from datetime import date
 from email.message import EmailMessage
@@ -46,6 +47,38 @@ def test_parse():
     assert (t["super"], t["fecha"], t["total"]) == ("dia", "2026-11-03T00:00", 12.4)
     # El TOTAL de la tabla del IVA no es el del ticket, y un día cualquiera («buen dia») no es DÍA
     assert tickets.parse("TOTAL 41,20 4,12 buen dia 99/99/2026") == {"super": None, "fecha": None, "numero": None, "total": None}
+
+
+DIA_OCR = """Compra en CL INVENTADA 1
+14/10/2026 11:05 N* de Tienda 00001
+Factura simplificada N* 0000103-00000042
+ID: ES-00001-03-00000042-20261014-090500
+Total sin promociones A. 31,00 €
+Total a pagar... 30,50 €
+Tarjeta Tef _____________.3050€
+Productos vendidos por Dia
+PRODUCTO INVENTADO 1 ud 2,00 € 2,000€ A
+Total venta Dia... {venta} €
+"""
+
+
+def test_picture_ticket(tmp_path, monkeypatch):
+    """El PDF de la app de DÍA no trae texto: se lee la imagen."""
+    blank, calls = pdf(), []
+    monkeypatch.setattr(tickets, "ocr", lambda data: calls.append(1) or DIA_OCR.format(venta="30,50"))
+    s = tickets.Store(tmp_path / "t.json")
+    t, new = s.add(blank)
+    assert new and (t["super"], t["fecha"], t["total"]) == ("dia", "2026-10-14T11:05", 30.5)
+    assert t["numero"] == "ES-00001-03-00000042-20261014-090500"
+    assert not s.add(blank)[1] and calls == [1]                 # la carpeta se manda entera: no se lee otra vez
+    assert not s.add(blank + b"\n")[1]                          # compartido dos veces: otro archivo, el mismo ticket
+    monkeypatch.setattr(tickets, "ocr", lambda data: DIA_OCR.format(venta="30,58"))
+    assert tickets.read(blank)["total"] is None                 # el total no se confirma: no se inventa
+
+
+def test_no_tesseract(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    assert tickets.ocr(pdf("hola")) == ""
 
 
 def test_store(tmp_path):
@@ -166,3 +199,16 @@ def test_endpoints(tmp_path, monkeypatch):
         assert page.content[:4] == b"\x89PNG" and page.headers["x-paginas"] == "1"
         assert c.get(f"/api/tickets/{tid}/pagina/1").status_code == 404
         assert c.get("/api/tickets/nada/pdf").status_code == 404
+
+
+def test_page_versions():
+    """El HTML pide cada .js y .css con su versión: ninguna copia vieja del navegador se mezcla con él."""
+    from fastapi.testclient import TestClient
+    from app import main
+    c = TestClient(main.app)
+    for page, files in (("/", ("app.js", "styles.css", "vendor/hls.min.js")), ("/casa", ("/casa.js", "/casa.css"))):
+        r = c.get(page)
+        assert r.headers["cache-control"] == "no-cache"
+        for f in files:
+            link = re.search(rf'"({re.escape(f)}\?v=[0-9a-f]{{10}})"', r.text)
+            assert link and c.get("/" + link.group(1).lstrip("/")).status_code == 200

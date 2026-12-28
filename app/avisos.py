@@ -67,8 +67,6 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
     if receipts and receipts.get("configurado") and receipts.get("error"):
         if not receipts.get("actualizado") or time.time() - receipts["actualizado"] > TICKETS_HORAS * 3600:
             out.append({"id": "tickets", "texto": f"No llegan los tickets del súper. {receipts['error'].splitlines()[0]}"})
-    if receipts and receipts["dia"]["configurado"] and receipts["dia"]["error"]:
-        out.append({"id": "tickets:dia", "texto": f"No llegan los tickets de DÍA. {receipts['dia']['error']}"})
     if kitchen:
         if kitchen.get("error_sensor"):
             out.append({"id": "cocina:sensor", "texto": f"Sin el sensor de la cocina, no hay aviso de fogón olvidado: "

@@ -5,7 +5,7 @@ La vista **Tickets** enseña lo gastado cada mes en Mercadona y en DÍA y guarda
 | | Cómo llega |
 |---|---|
 | Mercadona | Solo. Manda el ticket por correo y el servidor abre el buzón cada 30 minutos (IMAP) y se queda con el PDF |
-| DÍA | Solo, si DÍA lo permite. Una vez al día el servidor entra en tu cuenta de dia.es y lee tus compras. Vía no oficial |
+| DÍA | Se comparte cada ticket desde su app a una carpeta del iPhone; el iPhone envía la carpeta solo al llegar a casa |
 
 ## En la pantalla
 
@@ -36,24 +36,34 @@ tickets:
   remitentes: [mercadona]    # texto que lleva la dirección de quien los envía
 ```
 
-## Conectar la cuenta de DÍA
+## Los tickets de DÍA y la carpeta del iPhone
 
-`DIA_USUARIO` (el correo con el que entras en dia.es) y `DIA_CLAVE`, en Portainer.
+DÍA no manda los tickets por correo, no tiene una API pública y **su web no deja entrar a un programa** (comprobado el
+28 de diciembre de 2026: «Access Denied» antes de mirar el usuario). No se sortea. Lo que queda a mano es un toque por
+compra: compartir el ticket desde la app. El resto va solo.
 
-- DÍA no manda los tickets por correo ni tiene una API pública. El panel pide lo mismo que la página «Mis tickets» de su
-  web: la lista (fecha, tienda y total) y los productos de cada compra nueva del último año.
-- **El PDF lo hace el panel** con esos datos, y lo dice al pie: no es la factura.
-- Entra con la clave como mucho **una vez al día**, también si falla o se reinicia, para no bloquear la cuenta; si
-  cambias el usuario o la clave, prueba otra vez al momento. La sesión (no la clave) se guarda en `/data/dia.json`.
-- La web de DÍA lleva protección contra programas. El panel se identifica como tal: si DÍA no le deja entrar, sale en
-  Avisos y no se intenta saltar. Entonces queda enviar el ticket a mano.
+La misma carpeta vale para Mercadona: si ya tienes un Atajo que guarda sus PDF, no hace falta conectar el correo.
 
-## Enviar un ticket suelto
+**Atajo «Guardar ticket»** (en sus detalles, «Mostrar en hoja para compartir», tipo de entrada: archivos y PDF):
 
-`POST /api/tickets` con el PDF como cuerpo y la cabecera `X-Panel-Token` (la misma del Atajo de Recordatorios). En un
-Atajo: «Obtener contenido de URL», método POST, cuerpo «Archivo». Añade `?super=dia` si el PDF no dice de qué súper es.
-Enviarlo dos veces no lo duplica. El
-que comparte la app de DÍA es una imagen sin texto: se guarda con `?super=dia`, pero «sin importe».
+1. **Guardar archivo** → *Entrada del atajo*, en la carpeta `Tickets` de iCloud Drive, sin «Preguntar dónde guardar».
+   Si el nombre se repite, que no lo sobrescriba.
+
+Para usarlo: app de DÍA → el ticket → descargar o compartir → «Guardar ticket». Vale también en la tienda.
+
+**Atajo «Enviar tickets al panel»:**
+
+1. **Obtener contenido de carpeta** → `Tickets`.
+2. **Repetir con cada** elemento → **Obtener contenido de URL**: `http://<ip-de-zimaos>:8090/api/tickets`, método
+   **POST**, cabecera `X-Panel-Token` (la misma del Atajo de Recordatorios), cuerpo **Archivo** → *Elemento de repetición*.
+
+**Automatización:** Wi-Fi → la red de casa → **Ejecutar inmediatamente** → «Enviar tickets al panel».
+
+Se envía la carpeta entera cada vez; lo que ya está no se duplica. Si un envío falla, va en el siguiente.
+
+- El PDF de DÍA es una **imagen**: el servidor la lee (Tesseract) y saca la fecha, el número y el total. El total solo se
+  da por bueno si aparece al menos dos veces en el ticket; si no, «sin importe».
+- Con `?super=dia` en la dirección se guarda aunque no se reconozca de qué súper es.
 
 ## Qué se guarda
 
@@ -66,9 +76,8 @@ que comparte la app de DÍA es una imagen sin texto: se guarda con `?super=dia`,
 
 | Qué se ve | Qué pasa |
 |---|---|
-| «sin importe» | El PDF está, pero no se ha encontrado el total (formato nuevo). No suma en el mes, y se dice |
+| «sin importe» | El PDF está, pero no se ha encontrado el total (formato nuevo) o, en una imagen, no se lee con seguridad. No suma en el mes, y se dice |
 | «N PDF del correo no se han reconocido» | Un correo traía un PDF que no parece de ninguno de los dos súper |
-| Aviso «No llegan los tickets de DÍA» | Lo dice el propio aviso: la clave, que DÍA no deja entrar o que su web ha cambiado |
 | Aviso «No llegan los tickets del súper» | 12 horas sin poder leer el buzón: suele ser la contraseña de aplicación |
 
 El estado, en `/api/salud` → `tickets`.

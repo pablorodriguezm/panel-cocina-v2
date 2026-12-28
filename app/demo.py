@@ -156,7 +156,7 @@ def tickets(target) -> None:
         return out.getvalue()
 
     target.store.items, target.store.pdf = items, pdf
-    target.configured = target.dia.configured = lambda: True
+    target.configured = lambda: True
 
 
 def reminders() -> dict:

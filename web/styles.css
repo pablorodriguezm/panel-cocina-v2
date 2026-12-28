@@ -986,6 +986,7 @@ button.imp:active { transform: scale(.97); }
   #main:not([hidden]) ~ .guest-toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 
   .hoy-top, .hoy-bottom, .casa, .consumo, .tickets, .tareas, .tv { display: flex; flex-direction: column; height: auto; }
+  .tickets { padding-bottom: 64px; }  /* al final de la lista, el ⏲️ no tapa el último importe */
   .tv-chans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tv-chans > .sub-h, .tv-chans > .empty { grid-column: 1 / -1; }  /* los títulos de sección, a lo ancho */
   .tv-chan { flex-wrap: wrap; column-gap: 6px; row-gap: 0; min-width: 0; }
