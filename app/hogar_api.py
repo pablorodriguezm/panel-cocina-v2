@@ -6,6 +6,7 @@ GET  /api/hogar-completo/todo            → todas las entidades de Home Assista
 GET  /api/hogar-completo/entidad/{id}    → la ficha de cualquiera, con sus atributos (y lo pendiente de una lista)
 GET  /api/hogar-completo/historial/{id}  → sus últimas 24 h
 GET  /api/hogar-completo/energia?que=casa|coche|red|gas&periodo=dia|semana|mes|ano&dia=AAAA-MM-DD
+GET  /api/hogar-completo/compra?periodo=mes|3m|12m → qué se compra más, por los tickets del súper (app/compra.py)
 GET  /api/hogar-completo/calefaccion     → curva de hoy, sesiones y cambios de consigna de cada habitación
 GET  /api/hogar-completo/detecciones     → movimiento, puertas y cerraduras de ayer y hoy
 GET  /api/hogar-completo/camara/{id} y /caratula/{id} → imágenes, bajadas por el servidor
@@ -24,7 +25,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from . import config, demo, energy, hogar, hogar_datos, house, sources
+from . import compra, config, demo, energy, hogar, hogar_datos, house, sources, tickets
 from .cache import Cached
 
 log = logging.getLogger("hogar")
@@ -158,6 +159,15 @@ async def energy_use(request: Request, que: str = "casa", periodo: str = "dia", 
         log.warning("Sin estadísticas de energía: %s", e)
         raise HTTPException(502, "Home Assistant no da las estadísticas de energía") from e
     return JSONResponse(data, headers=PRIVATE)
+
+
+@router.get("/compra")
+async def shopping(request: Request, periodo: str = "12m", _: str = Depends(user)):
+    if periodo not in compra.PERIODOS:
+        raise HTTPException(400, "Se esperaba periodo: mes, 3m o 12m")
+    items, today = request.app.state.receipts(), datetime.now(config.zone()).date()
+    return JSONResponse({"supers": {k: {"nombre": s["nombre"], "color": s["color"]} for k, s in tickets.SUPERS.items()},
+                         **await asyncio.to_thread(compra.stats, list(items), today, periodo)}, headers=PRIVATE)
 
 
 async def _heating(h: hogar.Hogar) -> dict:

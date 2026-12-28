@@ -68,6 +68,20 @@ Se envía la carpeta entera cada vez; lo que ya está no se duplica. Si un enví
 - Cuenta lo pagado de verdad: el «Total a pagar», ya con los descuentos, menos lo que salga del monedero de DÍA.
 - Con `?super=dia` en la dirección se guarda aunque no se reconozca de qué súper es.
 
+## Estadísticas de la compra
+
+En la casa completa (`/casa` → Inicio → **La compra**), que pide clave: lo que más se compra (por veces o por gasto), los
+cambios de precio y el total de cada año, en este mes, 3 meses o 12. En la tablet no sale ningún producto; solo el total
+del año, en «Mes a mes» (`app/compra.py`).
+
+- Los productos se leen de cada PDF. Los de los tickets ya guardados se leen solos al arrancar el servidor.
+- Un producto se reconoce por su nombre en el ticket. El mismo en Mercadona y en DÍA cuenta por separado, y si el súper le
+  cambia el nombre, también.
+- Los de DÍA salen de una imagen: si la suma no cuadra con el total del ticket, la página lo dice.
+- El gasto por producto no descuenta el monedero de DÍA; lo gastado y el total del año, sí.
+- «Cambios de precio» compara la primera y la última compra del periodo. Los de más del doble o menos de la mitad no
+  salen: suelen ser una cifra mal leída.
+
 ## Qué se guarda
 
 - Los PDF, en `/data/tickets/`, y la lista en `/data/tickets.json`. **No se borran nunca** y entran en la copia de

@@ -34,11 +34,11 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image
 
-from . import config
+from . import compra, config
 
 DATA_PATH = Path(os.environ.get("PANEL_DATA", "/data")) / "tickets.json"
 EVERY_S = 30 * 60
-LECTURA = 2  # súbelo si cambia cómo se calcula el importe de DÍA: al arrancar se releen los guardados
+LECTURA = 3  # súbelo si cambia lo que se saca de un ticket: al arrancar se releen los guardados
 MAX_PDF = 10 * 1024 * 1024
 MAX_MESSAGE = 20 * 1024 * 1024
 MESES_ATRAS = 12           # hasta dónde mira en el buzón, también la primera vez
@@ -151,10 +151,12 @@ def read(data: bytes) -> dict:
     """Los datos de un ticket en PDF, tenga texto o sea una imagen."""
     text = pdf_text(data)
     if text.strip():
-        return parse(text)
-    text = ocr(data)
-    info = parse(text)
-    info["total"] = _checked_total(text, info["total"])
+        info = parse(text)
+    else:
+        text = ocr(data)
+        info = parse(text)
+        info["total"] = _checked_total(text, info["total"])
+    info["productos"], info["cuadra"] = compra.products(text, info["super"]) if info["super"] else ([], False)
     return info
 
 
@@ -241,9 +243,9 @@ class Store:
         return ticket, True
 
     def retry(self) -> int:
-        """Vuelve a leer los que quedaron «sin importe» y los de DÍA leídos con otra versión. Devuelve cuántos cambian."""
+        """Vuelve a leer los que quedaron «sin importe» y los leídos con otra versión. Devuelve cuántos cambian."""
         changed = 0
-        for t in [t for t in self.items if t["total"] is None or (t["super"] == "dia" and t.get("lectura") != LECTURA)]:
+        for t in [t for t in self.items if t["total"] is None or t.get("lectura") != LECTURA]:
             try:
                 info = read(self.pdf(t["id"]))
             except (KeyError, ValueError):
@@ -252,7 +254,7 @@ class Store:
                 continue
             with self.lock:
                 changed += t["total"] != info["total"]
-                t.update(total=info["total"], lectura=LECTURA)
+                t.update(total=info["total"], productos=info["productos"], cuadra=info["cuadra"], lectura=LECTURA)
                 self.save()
         return changed
 
@@ -408,6 +410,6 @@ class Tickets:
     def view(self, today: date) -> dict:
         return {**self.status(),
                 "supers": [{"id": k, "nombre": s["nombre"], "color": s["color"]} for k, s in SUPERS.items()],
-                "meses": summary(self.store.items, today),
+                "meses": summary(self.store.items, today), "anos": compra.years(self.store.items),
                 "tickets": sorted(({k: t[k] for k in ("id", "super", "fecha", "total")} for t in self.store.items),
                                   key=lambda t: t["fecha"], reverse=True)}

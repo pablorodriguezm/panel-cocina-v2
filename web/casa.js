@@ -17,6 +17,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch { re
 let data = null, users = [], source = null, open = null, toastTimer, cameraTimer;
 let pressing = false, dragging = false, late = false;   // con el dedo puesto no se repinta: se perdería el toque
 let query = "", limit = 60, heatRoom = null, shown = "";
+const shop = { periodo: "12m", orden: "veces", todos: false };
 const energy = { que: "casa", periodo: "dia", dia: null };
 let charts = {};
 
@@ -285,7 +286,8 @@ function viewHome() {
       ${low ? `<button class="chip" data-go="todo/baterias">${svg("battery")}${low} ${low === 1 ? "batería baja" : "baterías bajas"}</button>` : ""}${pending ? `<button class="chip" data-go="todo/actualizaciones">${svg("update")}${pending} ${pending === 1 ? "actualización" : "actualizaciones"}</button>` : ""}</div>
     <div class="cols home"><div class="a">${section("", "Favoritos", data.favoritos.length ? grid(data.favoritos.map((id) => data.entidades[id]).filter(Boolean).map((e) => pill(e, true)).join("")) : '<p class="empty">Mantén pulsado un dispositivo y toca «Añadir a favoritos» para tenerlo aquí.</p>')}</div>
     <div class="b">${section("", "Sonando", grid(every().filter((e) => e.tipo === "media_player" && e.estado === "playing").map(mediaPill).join(""), "wide"))}${wide() ? homeExtras() : ""}</div>
-    <div class="c">${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}</div></div>`;
+    <div class="c">${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}
+      ${section("", "La compra", grid(`<button class="pill" data-go="compra">${svg("receipt")}<span class="t"><b>Estadísticas</b><small>Lo que más compráis y lo gastado</small></span></button>`, "wide"))}</div></div>`;
 }
 
 // Al lado, cuando hay sitio: el consumo de hoy y las cámaras
@@ -416,6 +418,31 @@ function viewEnergy() {
     ${pts.length ? `<details data-keep="tabla" style="margin-top:12px"><summary class="more">Ver como tabla ${svg("chev", "chev")}</summary><div class="plain">${Object.entries(table).sort((a, b) => a[0] - b[0]).map(([k, v]) => `<div><span class="t soft">${name(+k)}</span><b>${kwh(+v.toFixed(3))}</b></div>`).join("")}</div></details>` : ""}</div></div>`;
 }
 
+// ---------- La compra ----------
+// Solo aquí, con clave: la vista «Tickets» de la tablet no enseña productos (app/compra.py)
+
+const SHOP_PERIODS = [["mes", "Este mes"], ["3m", "3 meses"], ["12m", "12 meses"]];
+function viewShop() {
+  const c = remote(`/compra?periodo=${shop.periodo}`, 300000), d = c.data;
+  const tab = (key, id, text) => `<button role="tab" aria-selected="${shop[key] === id}" data-do="compra" data-key="${key}" data-value="${id}">${text}</button>`;
+  const top = `<div class="tabs" role="tablist" aria-label="Periodo">${SHOP_PERIODS.map(([id, n]) => tab("periodo", id, n)).join("")}</div>`;
+  if (!d) return top + waiting(c);
+  const dot = (p) => `<i class="shop-dot" style="--c:${esc(d.supers[p.super].color)}"></i>`;
+  const much = (p) => p.medida === "kg" ? `${num(p.cantidad, 2)} kg` : `${num(p.cantidad, 0)} ud.`;
+  const list = [...d.productos].sort(shop.orden === "importe" ? (a, b) => b.importe - a.importe : () => 0), rows = shop.todos ? list : list.slice(0, 12);
+  const moved = d.productos.filter((p) => Math.abs(p.cambio || 0) >= 2).sort((a, b) => Math.abs(b.cambio) - Math.abs(a.cambio)).slice(0, 8);
+  const unit = (p) => p.medida === "kg" ? "/kg" : "", s = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const notes = [d.sin_leer ? `${s(d.sin_leer, "ticket", "tickets")} sin productos leídos` : "", d.a_medias ? `en ${s(d.a_medias, "ticket", "tickets")} puede faltar o sobrar algún producto` : ""].filter(Boolean).join("; ");
+  return `${top}<div class="cols climate" style="margin-top:22px"><div class="a"><p class="soft">Gastado</p><p class="hero">${num(d.gastado, 2)}<small class="soft">€</small></p>
+    <p class="soft">${s(d.compras, "compra", "compras")}${d.media != null ? ` · ${eur(d.media)} de media` : ""}${d.cada_dias ? ` · una cada ${num(d.cada_dias)} días` : ""}</p>
+    <h3 style="margin-top:28px">Por año</h3><div class="plain">${d.anos.map((y) => `<div><span class="t soft">${y.ano}</span><b>${eur(y.total)}</b></div>`).join("") || '<p class="soft">Aún no hay tickets.</p>'}</div></div>
+    <div class="b"><h3 style="margin-bottom:12px">Lo que más compráis</h3><div class="tabs" role="tablist" aria-label="Orden">${tab("orden", "veces", "Más veces")}${tab("orden", "importe", "Más gasto")}</div>
+    ${rows.length ? `<div class="box" style="margin-top:14px">${rows.map((p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${esc(d.supers[p.super].nombre)} · ${much(p)}</small></span><span class="n">${shop.orden === "importe" ? eur(p.importe) : s(p.veces, "vez", "veces")}</span></div>`).join("")}</div>
+      ${list.length > 12 ? `<button class="more" style="margin-top:12px" data-do="compra" data-key="todos" data-value="${shop.todos ? "" : "1"}">${shop.todos ? "Ver menos" : `Ver los ${list.length}`}</button>` : ""}` : '<p class="empty">Sin productos en este periodo.</p>'}
+    ${notes ? `<p class="soft" style="margin-top:14px">${notes[0].toUpperCase()}${notes.slice(1)}.</p>` : ""}</div>
+    <div class="c">${moved.length ? `<h3 style="margin-bottom:12px">Cambios de precio</h3><div class="box">${moved.map((p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${eur(p.antes)} → ${eur(p.precio)}${unit(p)}</small></span><span class="n ${p.cambio > 0 ? "lead" : ""}">${p.cambio > 0 ? "+" : "−"}${Math.abs(p.cambio)} %</span></div>`).join("")}</div>` : ""}</div></div>`;
+}
+
 // ---------- Clima ----------
 
 function viewClimate() {
@@ -514,12 +541,12 @@ function render() {
   late = false;
   offline();
   Object.entries(pending).forEach(([id, p]) => { if (data.entidades[id]) data.entidades[id].consigna = p.valor; });
-  const { tab, arg } = route(), current = tab === "estancia" ? "inicio" : tab, moved = shown !== location.hash || !$("#view").childElementCount;
+  const { tab, arg } = route(), current = ["estancia", "compra"].includes(tab) ? "inicio" : tab, moved = shown !== location.hash || !$("#view").childElementCount;
   if (moved) limit = 60;
   $("#nav").innerHTML = TABS.map(([id, name, ic]) => `<button data-go="${id}" ${current === id ? 'aria-current="page"' : ""}>${svg(ic)}${name}</button>`).join("");
-  const title = tab === "estancia" ? data.estancias.find((r) => r.id === arg)?.nombre || "Estancia" : tab === "todo" && arg ? CATEGORIES.find((c) => c[0] === arg)?.[1] || "Todo" : TABS.find((t) => t[0] === tab)?.[1] || "";
-  $("#bar").hidden = current === "inicio" && tab !== "estancia";
-  $("#bar").innerHTML = `<div>${arg ? `<button class="icon-btn" data-go="${current}" aria-label="Volver">${svg("back")}</button>` : ""}<h1>${esc(title)}</h1><button class="icon-btn" data-do="ajustes" aria-label="Ajustes">${svg("dots")}</button></div>`;
+  const title = tab === "estancia" ? data.estancias.find((r) => r.id === arg)?.nombre || "Estancia" : tab === "compra" ? "La compra" : tab === "todo" && arg ? CATEGORIES.find((c) => c[0] === arg)?.[1] || "Todo" : TABS.find((t) => t[0] === tab)?.[1] || "";
+  $("#bar").hidden = tab === "inicio";
+  $("#bar").innerHTML = `<div>${arg || tab === "compra" ? `<button class="icon-btn" data-go="${current}" aria-label="Volver">${svg("back")}</button>` : ""}<h1>${esc(title)}</h1><button class="icon-btn" data-do="ajustes" aria-label="Ajustes">${svg("dots")}</button></div>`;
   $("#view").className = tab === "estancia" ? "room" : "";
   charts = {};
   const keep = new Map($$("#view details[data-keep]").map((d) => [d.dataset.keep, d.open])), scroll = $(".rooms")?.scrollLeft, top = scrollY;
@@ -533,7 +560,7 @@ function render() {
   } else {
     // Las cámaras ya puestas se conservan, para que no parpadeen
     const old = new Map($$("#view [data-camera]").map((i) => [i.dataset.camera, i]));
-    $("#view").innerHTML = tab === "estancia" ? viewRoom(arg) : tab === "clima" ? viewClimate() : tab === "energia" ? viewEnergy() : tab === "seguridad" ? viewSecurity() : viewHome();
+    $("#view").innerHTML = tab === "estancia" ? viewRoom(arg) : tab === "clima" ? viewClimate() : tab === "energia" ? viewEnergy() : tab === "compra" ? viewShop() : tab === "seguridad" ? viewSecurity() : viewHome();
     $$("#view [data-camera]").forEach((i) => { const was = old.get(i.dataset.camera); if (was) i.replaceWith(was); });
     cameras();
   }
@@ -686,6 +713,7 @@ const ACTIONS = {
   mostrar: async (b) => { await api("/ocultar", { entidad: b.dataset.id, puesto: false }); $("#sheet").close(); await load(); },
   salir: async () => { await api("/salir", {}); showLogin(); },
   sala: (b) => { heatRoom = b.dataset.id; render(); },
+  compra: (b) => { shop[b.dataset.key] = b.dataset.value; render(); },
   energia: (b) => { energy.que = b.dataset.que; if (route().tab !== "energia") { energy.periodo = "mes"; energy.dia = null; location.hash = "energia"; } else render(); },
   mover: (b) => { moveDay(+b.dataset.dir); render(); },
   mas: () => { limit += 100; render(); },

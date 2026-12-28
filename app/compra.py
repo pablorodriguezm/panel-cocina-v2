@@ -1,0 +1,131 @@
+"""Estadísticas de la compra: qué se compra más, en qué se va el dinero y qué ha cambiado de precio.
+
+Salen de los productos de los tickets (app/tickets.py). Son privadas: solo las da la casa completa, que pide clave
+(`GET /api/hogar-completo/compra`); la vista «Tickets» de la tablet no lleva ningún producto.
+
+De cada producto se guarda `[nombre, cantidad, medida, precio, importe]`: la medida es «ud» o «kg», el precio es por
+ud. o por kg y al importe ya se le han quitado los descuentos.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import Counter
+from datetime import date, datetime
+from difflib import SequenceMatcher
+
+PERIODOS = {"mes": 1, "3m": 3, "12m": 12}
+_N = r"(-?\d+[.,]\d{2})"
+_KG = r"(\d+[.,]\d{1,3})\s*kg"
+_MERCADONA = re.compile(rf"^(\d{{1,3}})\s+(.+?)(?:\s+{_N})?\s+{_N}$")
+_MERCADONA_KG = re.compile(rf"^{_KG}\s+{_N}\s*€/kg\s+{_N}$", re.I)
+_DIA = re.compile(rf"^(.+?)\s+(\d{{1,3}})\s*ud\.?\s+{_N}\b", re.I)
+_DIA_KG = re.compile(rf"^(.+?)\s+{_KG}\s+{_N}(?:\s*€)?\s+{_N}", re.I)
+_DIA_MENOS = re.compile(r"-\s?(\d+[.,]\d{2})\s*€?\s*[A-Z]?$")
+
+
+def _f(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def products(text: str, market: str) -> tuple[list[list], bool]:
+    """Los productos de un ticket y si su suma cuadra con el total. Lo que no se entiende no se inventa."""
+    start, end = {"mercadona": (r"Descripci[oó]n.*Importe", r"^\s*TOTAL\s*\("),
+                  "dia": (r"vendidos\s+por\s+D[ií]a", r"^\s*Total\s+venta|^\s*Desglose")}[market]
+    found = re.search(start + r"[^\n]*\n(.*?)(?:" + end + r")", text.replace("\r", ""), re.I | re.S | re.M)
+    if not found:
+        return [], False
+    lines = [" ".join(line.split()) for line in found.group(1).split("\n")]
+    out = (_mercadona if market == "mercadona" else _dia)(lines)
+    rest = text[:found.start()] + text[found.end(1):]
+    total = round(sum(p[4] for p in out), 2)
+    return out, bool(out) and total in {round(_f(n), 2) for n in re.findall(_N, rest)}
+
+
+def _mercadona(lines: list[str]) -> list[list]:
+    out, name = [], None
+    for line in lines:
+        kg = _MERCADONA_KG.match(line)
+        if kg and name:  # a peso: el nombre va en la línea de antes
+            out.append([name, _f(kg[1]), "kg", _f(kg[2]), _f(kg[3])])
+        name = None
+        m = None if kg else _MERCADONA.match(line)
+        if m:
+            units, amount = int(m[1]), _f(m[4])
+            if amount and units:  # el aparcamiento sale a 0,00
+                out.append([m[2], units, "ud", _f(m[3]) if m[3] else round(amount / units, 2), amount])
+        elif not kg:
+            head = re.match(r"^\d{1,3}\s+(\D.*)$", line)
+            name = head[1] if head else None
+    return out
+
+
+def _dia(lines: list[str]) -> list[list]:
+    out = []
+    for line in lines:
+        if m := _DIA_KG.match(line):
+            out.append([m[1], _f(m[2]), "kg", _f(m[3]), _f(m[4])])
+        elif m := _DIA.match(line):
+            # Unidades por precio, y no la última cifra: en la imagen a veces se lee sin la coma
+            out.append([m[1], int(m[2]), "ud", _f(m[3]), round(int(m[2]) * _f(m[3]), 2)])
+        elif out and (m := _DIA_MENOS.search(line)):  # un descuento va debajo de su producto
+            out[-1][4] = round(out[-1][4] - _f(m[1]), 2)
+    return out
+
+
+def _key(name: str) -> str:
+    plain = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]+", plain))
+
+
+def _same(a: str, b: str) -> bool:
+    """El mismo producto con una letra mal leída. Con otro número (6 o 12 huevos) es otro producto."""
+    return (min(len(a), len(b)) >= 10 and re.findall(r"\d+", a) == re.findall(r"\d+", b)
+            and SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.93)
+
+
+def years(items: list[dict]) -> list[dict]:
+    """Lo gastado cada año natural, del último al primero."""
+    out: dict[int, float] = {}
+    for t in items:
+        year = int(t["fecha"][:4])
+        out[year] = round(out.get(year, 0) + (t["total"] or 0), 2)
+    return [{"ano": y, "total": v} for y, v in sorted(out.items(), reverse=True)]
+
+
+def stats(items: list[dict], today: date, period: str) -> dict:
+    n = today.year * 12 + today.month - PERIODOS[period]
+    since = f"{n // 12}-{n % 12 + 1:02d}"
+    chosen = sorted((t for t in items if since <= t["fecha"][:7] <= f"{today:%Y-%m}"), key=lambda t: t["fecha"])
+    groups: dict[tuple[str, str, str], dict] = {}
+    for t in chosen:
+        for name, amount, unit, price, cost in t.get("productos") or []:
+            key = _key(name)
+            if not key:
+                continue
+            at = (t["super"], unit, key)
+            if at not in groups and t["super"] == "dia":  # sus nombres se leen de una imagen
+                at = next((g for g in groups if g[:2] == at[:2] and _same(g[2], key)), at)
+            g = groups.setdefault(at, {"nombres": Counter(), "tickets": set(), "cantidad": 0, "importe": 0.0, "precios": []})
+            g["nombres"][name] += 1
+            g["tickets"].add(t["id"])
+            g["cantidad"] += amount
+            g["importe"] += cost
+            g["precios"].append((t["fecha"][:10], price))
+    out = []
+    for (market, unit, _), g in groups.items():
+        (first, before), (last, now) = g["precios"][0], g["precios"][-1]
+        change = round((now / before - 1) * 100) if before > 0 and last > first else None
+        out.append({"nombre": g["nombres"].most_common(1)[0][0].capitalize(), "super": market, "medida": unit,
+                    "veces": len(g["tickets"]), "cantidad": round(g["cantidad"], 3), "importe": round(g["importe"], 2),
+                    # Más del doble o menos de la mitad es otra cosa: una cifra mal leída
+                    "precio": now, "antes": before, "cambio": change if change is not None and -50 <= change <= 100 else None})
+    out.sort(key=lambda p: (-p["veces"], -p["importe"], p["nombre"]))
+    paid = [t["total"] for t in chosen if t["total"] is not None]
+    days = sorted({t["fecha"][:10] for t in chosen})
+    gap = (datetime.fromisoformat(days[-1]) - datetime.fromisoformat(days[0])).days / (len(days) - 1) if len(days) > 1 else None
+    return {"periodo": period, "desde": since, "gastado": round(sum(paid), 2), "compras": len(chosen),
+            "media": round(sum(paid) / len(paid), 2) if paid else None, "cada_dias": round(gap, 1) if gap else None,
+            "anos": years(items), "productos": out,
+            "sin_leer": sum(not t.get("productos") for t in chosen),
+            "a_medias": sum(bool(t.get("productos")) and t.get("cuadra") is False for t in chosen)}

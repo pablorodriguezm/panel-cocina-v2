@@ -142,6 +142,17 @@ def tickets(target) -> None:
         items.append({"id": f"demo{i:012d}", "super": "dia" if dia else "mercadona", "numero": str(i),
                       "fecha": when.isoformat(timespec="minutes"), "total": round((24 if dia else 52) + (11 if dia else 23) * math.sin(i * 1.7), 2)})
     items[3]["total"] = None
+    for n, t in enumerate(items):  # precios que suben un poco con los meses
+        up = 1 + 0.002 * (len(items) - n)
+        shelf = [("PAN DE MOLDE", 1.35), ("NATA PARA COCINAR", 0.95), ("SALSA DE SOJA", 1.4)] if t["super"] == "dia" else [
+            ("LECHE SEMIDESNATADA", 0.92), ("HUEVOS CAMPEROS 12", 2.95), ("QUESO RALLADO PIZZA", 1.6), ("AGUACATE", 3.9),
+            ("PECHUGA DE POLLO", 5.8), ("YOGUR NATURAL", 1.25), ("CAFÉ EN GRANO", 4.6), ("SALMÓN AHUMADO", 4.3)]
+        t["productos"] = []
+        for k, (name, price) in enumerate(shelf):
+            if n % (k + 1) and k:
+                continue
+            much, unit, price = (0.42, "kg", price) if name == "AGUACATE" else (1 + (n + k) % 3, "ud", round(price * up, 2))
+            t["productos"].append([name, much, unit, price, round(much * price, 2)])
 
     def pdf(ticket_id: str) -> bytes:
         t = next((x for x in items if x["id"] == ticket_id), None)
