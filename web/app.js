@@ -1010,7 +1010,8 @@ function placePlayer() {
 
 // ---------- La tele en pequeño: se mueve y cambia de tamaño ----------
 // Se guarda en el navegador como fracción del hueco libre (x, y de 0 a 1) y ancho en px: al girar el móvil o cambiar
-// de tamaño la ventana sigue en la misma zona y dentro de la pantalla. Sin nada guardado, la esquina de siempre (CSS).
+// de tamaño la ventana sigue en la misma zona y dentro de la pantalla. Cada pestaña recuerda la suya («vistas»); donde
+// aún no se ha movido, la última que se puso en cualquiera. Sin nada guardado, la esquina de siempre (CSS).
 const MINI_KEY = "tvMini";
 const MARGIN = 6;
 const miniLimits = () => {
@@ -1039,7 +1040,7 @@ function savedMini() {
 }
 
 function applyMini(p) {
-  const m = savedMini();
+  const saved = savedMini(), m = saved?.vistas?.[state.view] || saved;
   if (!m) { Object.assign(p.style, { left: "", top: "", right: "", bottom: "", width: "", height: "" }); return; }
   const { w, h } = miniSize(p, m.w), a = miniArea();
   const left = a.left + m.x * Math.max(0, a.right - a.left - w), top = a.top + m.y * Math.max(0, a.bottom - a.top - h);
@@ -1048,9 +1049,10 @@ function applyMini(p) {
 
 function storeMini(p) {
   const r = p.getBoundingClientRect(), a = miniArea();
-  localStorage.setItem(MINI_KEY, JSON.stringify({
+  const m = {
     x: clamp((r.left - a.left) / Math.max(1, a.right - a.left - r.width), 0, 1),
-    y: clamp((r.top - a.top) / Math.max(1, a.bottom - a.top - r.height), 0, 1), w: Math.round(r.width) }));
+    y: clamp((r.top - a.top) / Math.max(1, a.bottom - a.top - r.height), 0, 1), w: Math.round(r.width) };
+  localStorage.setItem(MINI_KEY, JSON.stringify({ ...m, vistas: { ...savedMini()?.vistas, [state.view]: m } }));
 }
 
 // Arrastre con el dedo o el ratón: la barra mueve la ventana; la esquina, su tamaño (16:9, entre unos límites)
