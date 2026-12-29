@@ -49,6 +49,8 @@ recogerlo. Añade estas acciones **al principio** del Atajo, antes de «Buscar r
    - **Añadir nuevo recordatorio** → *Elemento de repetición* en la lista **Compra**.
 4. Fin de la repetición. Después siguen las acciones de siempre (buscar, combinar y enviar).
 
+Lo añadido desde «Os puede faltar» (casa completa, [TICKETS.md](TICKETS.md)) va por el mismo camino, sin cambiar el Atajo.
+
 Cuando el Atajo envía la lista de la Compra, lo que ya viene dentro deja de salir como «desde el panel», porque ya
 es de Recordatorios. Lo que no viene es que el Atajo no llegó a añadirlo: vuelve a quedar pendiente y se recoge en
 la siguiente vuelta. Mientras esté pendiente, tocarlo otra vez en la tablet lo quita.

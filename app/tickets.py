@@ -214,12 +214,14 @@ class Store:
         self.mail: dict = data.get("correo") if isinstance(data.get("correo"), dict) else {}
         # Las categorías elegidas a mano en «La compra» (app/compra.py): producto → categoría
         self.categories: dict[str, str] = data.get("categorias") if isinstance(data.get("categorias"), dict) else {}
+        # Lo quitado a mano de «Os puede faltar»: clave del producto → su última compra (vale hasta que se compre otra vez)
+        self.skipped: dict[str, str] = data.get("saltados") if isinstance(data.get("saltados"), dict) else {}
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".tickets-")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"tickets": self.items, "correo": self.mail, "categorias": self.categories}, f, ensure_ascii=False)
+            json.dump({"tickets": self.items, "correo": self.mail, "categorias": self.categories, "saltados": self.skipped}, f, ensure_ascii=False)
         os.replace(tmp, self.path)
 
     def add(self, data: bytes, received: datetime | None = None, market: str | None = None) -> tuple[dict, bool]:
@@ -263,6 +265,12 @@ class Store:
     def set_category(self, name: str, to: str | None) -> None:
         with self.lock:
             self.categories = compra.choose(self.items, self.categories, name, to)
+            self.save()
+
+    def skip(self, key: str, last: str) -> None:
+        """Deja de avisar de que falta un producto hasta que se vuelva a comprar."""
+        with self.lock:
+            self.skipped[key] = last
             self.save()
 
     def pdf(self, ticket_id: str) -> bytes:

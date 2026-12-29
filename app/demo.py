@@ -149,7 +149,7 @@ def tickets(target) -> None:
             ("PECHUGA DE POLLO", 5.8), ("YOGUR NATURAL", 1.25), ("CAFÉ EN GRANO", 4.6), ("SALMÓN AHUMADO", 4.3)]
         t["productos"] = []
         for k, (name, price) in enumerate(shelf):
-            if n % (k + 1) and k:
+            if n % (k + 1) and k or k in (1, 2, 4) and n < 2 * k + 1:  # algunos hace ya que no se compran
                 continue
             much, unit, price = (0.42, "kg", price) if name == "AGUACATE" else (1 + (n + k) % 3, "ud", round(price * up, 2))
             t["productos"].append([name, much, unit, price, round(much * price, 2)])

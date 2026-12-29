@@ -197,6 +197,9 @@ async def lifespan(_: FastAPI):
         app.state.hogar = hogar.Hogar(ha)
     # El gas de la casa completa: los segundos de caldera por día, o None si Netatmo no está configurado
     app.state.receipts = lambda: state["tickets"].store
+    # Para «Os puede faltar» de la casa completa: la lista de la Compra y dónde se apunta lo que se le pasa
+    app.state.shopping_list = lambda: next((l["items"] for l in _lists() if l["nombre"] == menu.shopping_list_name()), [])
+    app.state.to_shopping = state["menu"]
     app.state.gas_days = demo.gas_days if DEMO else (lambda: state["gas"].store.days if state["gas"].configured() else None)
     hogar_task = asyncio.create_task(app.state.hogar.run()) if app.state.hogar.door.configured() and not DEMO else None
     if hogar_task:
