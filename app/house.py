@@ -1,4 +1,5 @@
-"""La casa: calefacción (Netatmo), aire acondicionado (Daikin), temperaturas de las estancias y la música del Echo.
+"""La casa: calefacción (Netatmo), aire acondicionado (Daikin), temperaturas de las estancias, la luz y la ventilación
+de la cocina y la música del Echo.
 
 Cada estancia (termostato, válvula o sensor) lleva además su historial de ayer y hoy (`history_summary`): la gráfica
 del día con la consigna y cuándo ha calentado, la comparación con ayer y el rango de las últimas 24 h.
@@ -7,7 +8,8 @@ Es la única parte del panel que da órdenes a Home Assistant. Para que la table
 - solo se aceptan las entidades que están en config.yaml (sección «casa»);
 - solo estas órdenes: consigna, preset y modo de un climate.*, y la «Pausa» de cada habitación (modo off, o la
   consigna al mínimo en las válvulas de Netatmo, que no tienen off; reanudar es volver al programa, modo auto), encender o cortar la corriente de un aire (su
-  interruptor «corriente» de config.yaml), y reproducir, pausar, saltar y volumen del Echo;
+  interruptor «corriente» de config.yaml), encender o apagar los «interruptores» de config.yaml (la luz de la cocina
+  y la ventilación forzada), y reproducir, pausar, saltar y volumen del Echo;
 - la consigna se ajusta a los límites y al paso que da la propia entidad, y los modos y presets tienen que estar
   tanto en config.yaml como en la entidad.
 """
@@ -135,6 +137,28 @@ def power_switches() -> dict[str, str]:
             if isinstance(a.get("corriente"), str) and a["corriente"].startswith("switch.")}
 
 
+SWITCH_DOMAINS = ("light", "switch", "fan", "input_boolean")
+
+
+def switches() -> list[dict]:
+    """Lo que solo se enciende y se apaga (casa → interruptores): la luz de la cocina, la ventilación forzada…"""
+    return [x for x in _named(cfg().get("interruptores"))
+            if isinstance(x["entidad"], str) and x["entidad"].split(".")[0] in SWITCH_DOMAINS]
+
+
+def switch_entities() -> set[str]:
+    return {x["entidad"] for x in switches()}
+
+
+def _switch(x: dict, st: dict | None) -> dict:
+    """Si HA no la conoce sale igual, con «existe: false»: así se ve que el nombre de config.yaml está mal."""
+    is_light = x["entidad"].startswith("light.")
+    return {"entidad": x["entidad"], "nombre": x["nombre"] or (st or {}).get("attributes", {}).get("friendly_name") or x["entidad"],
+            "icono": str(x["icono"] or ("💡" if is_light else "🌀" if x["entidad"].startswith("fan.") else "🔌")),
+            "encendida": bool(st) and st.get("state") == "on", "existe": bool(st),
+            "disponible": bool(st) and st.get("state") in ("on", "off")}
+
+
 def entities() -> list[str]:
     c = cfg()
     heat = c.get("calefaccion") or {}
@@ -144,6 +168,7 @@ def entities() -> list[str]:
     ids += [v["entidad"] for v in valves()]
     ids += [a["entidad"] for a in _named((c.get("aire") or {}).get("equipos"))]
     ids += list(power_switches().values())
+    ids += [x["entidad"] for x in switches()]
     ids += [t["entidad"] for t in _named(c.get("temperaturas"))]
     ids += [r["humedad"] for r in rooms() if isinstance(r.get("humedad"), str) and r["humedad"].startswith("sensor.")]
     if (c.get("musica") or {}).get("entidad"):
@@ -268,6 +293,8 @@ def build(states: dict[str, dict | None]) -> dict:
                           "valvula": linked, "exterior": bool(outdoor)})
     if temps:
         out["temperaturas"] = temps
+    if switches():
+        out["interruptores"] = [_switch(x, states.get(x["entidad"])) for x in switches()]
     music = music_view(states.get(music_entity()) if music_entity() else None)
     if music:
         out["musica"] = music
@@ -327,6 +354,15 @@ def command(action: str, body: dict, states: dict[str, dict | None]) -> tuple[st
         raise ValueError("Orden de música desconocida")
 
     entity = body.get("entidad")
+    if action == "interruptor":
+        if entity not in switch_entities():
+            raise ValueError("Esa entidad no está en la configuración de la casa")
+        if not isinstance(body.get("encendida"), bool):
+            raise ValueError("Falta «encendida» (true o false)")
+        if (states.get(entity) or {}).get("state") not in ("on", "off"):
+            raise ValueError("No responde en Home Assistant ahora")
+        return entity.split(".")[0], "turn_on" if body["encendida"] else "turn_off", {"entity_id": entity}
+
     if entity not in climate_entities():
         raise ValueError("Esa entidad no está en la configuración de la casa")
     st = states.get(entity)

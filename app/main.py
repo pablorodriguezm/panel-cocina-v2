@@ -31,14 +31,14 @@ POST /api/mantenimiento/{id}/{hecho|deshacer|posponer} → hecho hoy {usuario}, 
 POST /api/copias/ok       → el stack «copias» avisa de que la copia de seguridad ha terminado (X-Panel-Token)
 POST /api/menu/cambiar    → cambia la comida o la cena de un día por otro plato del mismo tipo
 POST /api/menu/compra     → pasa un ingrediente del menú a la compra (o lo quita si el Atajo aún no lo ha recogido)
-GET  /api/casa            → calefacción, aire, temperaturas y música
+GET  /api/casa            → calefacción, aire, temperaturas, interruptores y música
 GET  /api/musica          → «Sonando ahora»: lo que suena en el Echo de la cocina; GET /api/musica/caratula, su carátula
 GET  /api/casa/historial  → ayer y hoy de cada estancia: gráfica del día, «vs. ayer» y rango de 24 h
 GET  /api/tickets         → tickets del súper y lo gastado cada mes (docs/TICKETS.md); GET /api/tickets/{id}/pdf, el PDF, y
                             /api/tickets/{id}/pagina/{n}, una página como imagen; POST (el PDF, X-Panel-Token) guarda uno
 GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy por horas
 GET  /api/gas             → gasto de gas en directo: horas de caldera de Netatmo, kWh y € (docs/GAS.md)
-POST /api/casa/{orden}    → consigna, preset, modo, corriente o musica, solo sobre las entidades de config.yaml
+POST /api/casa/{orden}    → consigna, preset, modo, corriente, interruptor o musica, solo sobre las entidades de config.yaml
 GET /api/usuario/{id}     → lo de cada uno: su trayecto
 GET /api/usuarios         → avatares de la pantalla de bloqueo y ajustes de pantalla
 /api/hogar-completo/…     → la casa completa (/casa), con clave: app/hogar_api.py
@@ -440,7 +440,7 @@ async def house_command(action: str, request: Request):
         else:
             if house.wants_discovery() and not house.valves():  # recién arrancado: aún no se han descubierto
                 house.discover(await state["ha"].all_states())
-            states = await state["ha"].states([entity]) if entity in house.climate_entities() else {}
+            states = await state["ha"].states([entity]) if entity in house.climate_entities() | house.switch_entities() else {}
             domain, service, data = house.command(action, body, states)
             await state["ha"].call(domain, service, data)
             await asyncio.sleep(1.5)  # que Home Assistant recoja el cambio antes de volver a leer

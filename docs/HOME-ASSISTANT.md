@@ -99,6 +99,22 @@ no rompe las líneas: sigue valiendo el último valor. Solo se ve el hueco si el
 desaparece con la habitación apagada. El historial se pide a HA cada 5 minutos (`GET /api/casa/historial`). El icono de cada
 estancia sale de su nombre; se cambia con `icono:`.
 
+## Luz de la cocina y ventilación (vista Casa)
+
+Encima de la música, una tarjeta tiene un botón por cada elemento de `casa → interruptores`, en el orden en que se
+escriben. Sin esa lista, la tarjeta no sale.
+
+```yaml
+casa:
+  interruptores:
+    - {entidad: light.cocina, nombre: Luz de la cocina, icono: 💡}
+    - {entidad: switch.ventilacion_forzada, nombre: Ventilación forzada, icono: 🌀}
+```
+
+Admite `light`, `switch`, `fan` e `input_boolean`, y solo los enciende o los apaga. El nombre exacto de cada entidad
+está en HA (Herramientas para desarrolladores → Estados). Si el botón dice «no está en Home Assistant», el nombre de
+config.yaml está mal; «no responde» es que el aparato está sin conexión. Tras cambiar config.yaml, reinicia el contenedor.
+
 ## Consumo de la casa
 
 Pon los **mismos sensores que el panel de Energía** de HA (Ajustes → Paneles → Energía → «Consumo de la red
