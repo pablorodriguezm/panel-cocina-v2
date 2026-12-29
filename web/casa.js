@@ -51,7 +51,7 @@ const SENSOR_ICON = { temperature: "heat", humidity: "drop", carbon_dioxide: "wi
 // ---------- Hablar con el servidor ----------
 
 async function api(path, body) {
-  const res = await fetch(API + path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(API + path, body === undefined ? { cache: "no-store" } : body instanceof Blob ? { method: "POST", headers: { "Content-Type": body.type }, body } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const out = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== "/entrar") showLogin();
   if (!res.ok) throw Object.assign(new Error(typeof out.detail === "string" ? out.detail : "El panel no contesta"), { status: res.status });
@@ -125,10 +125,14 @@ async function showLogin(problem) {
   $("#login").hidden = false;
   $("#login-error").textContent = problem || "";
   try { users = (await (await fetch("/api/usuarios")).json()).usuarios; } catch { $("#login-error").textContent = "El panel no contesta"; return; }
-  $("#people").innerHTML = users.map((u) => `<button type="button" class="person" data-user="${esc(u.id)}" aria-pressed="false" style="--c:${esc(u.color)}"><span class="face">${esc(u.nombre[0])}</span>${esc(u.nombre)}</button>`).join("");
+  $("#people").innerHTML = users.map((u) => `<button type="button" class="person" data-user="${esc(u.id)}" aria-pressed="false" style="--c:${esc(u.color)}"><span class="face" style="${faceStyle(u)}">${faceText(u)}</span>${esc(u.nombre)}</button>`).join("");
   const last = store.get("casaUsuario");
   if (users.some((u) => u.id === last)) pick(last);
 }
+
+// El círculo de cada persona: su foto (se pone en Ajustes) o su inicial
+const faceStyle = (u) => `--c:${esc(u?.color || "#6E6358")}${u?.foto ? `;background-image:url('${esc(u.foto)}')` : ""}`;
+const faceText = (u) => u?.foto ? "" : esc((u?.nombre || data?.usuario || "?")[0].toUpperCase());
 
 function pick(id) {
   $("#login-user").value = id;
@@ -278,7 +282,7 @@ function viewHome() {
   const buy = remote("/compra?periodo=12m", 1800000).data, up = buy?.subidas.length, lack = buy?.faltan.filter((p) => !p.en_lista).length;
   const news = [lack ? `Os ${lack === 1 ? "puede faltar 1 cosa" : `pueden faltar ${lack} cosas`}` : "", up ? `${up} ${up === 1 ? "producto ha subido" : "productos han subido"} de precio` : ""].filter(Boolean).join(" · ");
   const pending = all.filter((e) => domain(e.id) === "update" && e.estado === "on").length, low = lowBatteries(all).length;
-  return `<div class="home-top"><h1>${hour < 6 || hour >= 21 ? "Buenas noches" : hour < 14 ? "Buenos días" : "Buenas tardes"}</h1><button class="face" style="--c:${esc(me?.color || "#6E6358")}" data-do="ajustes" aria-label="Ajustes">${esc((me?.nombre || data.usuario)[0].toUpperCase())}</button></div>
+  return `<div class="home-top"><h1>${hour < 6 || hour >= 21 ? "Buenas noches" : hour < 14 ? "Buenos días" : "Buenas tardes"}</h1><button class="face" style="${faceStyle(me)}" data-do="ajustes" aria-label="Ajustes">${faceText(me)}</button></div>
     ${weather ? `<p class="soft" style="margin-top:4px">${esc(rawStatus(weather))}</p>` : ""}
     <div class="chips">${every().filter(isDanger).map((e) => `<button class="chip on" data-do="abrir" data-id="${esc(e.id)}">${svg(icon(e))}${esc(e.nombre)}: ${esc(status(e))}</button>`).join("")}
       ${on ? `<button class="chip on" data-do="apagar-todo">${svg("bulb")}${lightsText(on)}</button>` : ""}
@@ -698,9 +702,71 @@ async function openSheet(id) {
   if (open === mine) render();
 }
 
+// ---------- La foto del avatar (docs/FOTOS.md) ----------
+// Se encuadra aquí y se manda ya cuadrada: así no sale del móvil la foto entera ni dónde se hizo.
+
+let crop = null;
+const CROP = 512;
+const whoAmI = () => users.find((u) => u.id === data.usuario);
+
+function openCrop(file) {
+  const img = new Image(), src = URL.createObjectURL(file);
+  img.onerror = () => { URL.revokeObjectURL(src); toast("Esa foto no se puede abrir aquí"); };
+  img.onload = () => {
+    URL.revokeObjectURL(src);
+    if (!data || !$("#sheet").open) return;
+    crop = { img, zoom: 1, x: .5, y: img.naturalHeight > img.naturalWidth ? .4 : .5 };  // en un retrato, la cara va arriba
+    $("#sheet").innerHTML = `${sheetHead("Encuadra tu foto", "Arrástrala para moverla")}
+      <canvas id="crop" class="crop" width="${CROP}" height="${CROP}" role="img" aria-label="Así quedará tu avatar"></canvas>
+      <label class="field" style="display:block"><span>Zoom</span><input type="range" id="crop-zoom" min="1" max="5" step="0.02" value="1"></label>
+      <div class="chips even"><button class="chip" data-do="ajustes">Cancelar</button><button class="chip" aria-pressed="true" data-do="guardar-foto">Guardar</button></div>`;
+    drawCrop();
+  };
+  img.src = src;
+}
+
+function drawCrop() {
+  const { img, zoom } = crop, side = Math.min(img.naturalWidth, img.naturalHeight) / zoom;
+  const inside = (v, size) => Math.max(side / 2 / size, Math.min(1 - side / 2 / size, v));
+  crop.x = inside(crop.x, img.naturalWidth);
+  crop.y = inside(crop.y, img.naturalHeight);
+  const g = $("#crop").getContext("2d");
+  g.fillStyle = "#fff";  // un PNG con transparencia
+  g.fillRect(0, 0, CROP, CROP);
+  g.drawImage(img, crop.x * img.naturalWidth - side / 2, crop.y * img.naturalHeight - side / 2, side, side, 0, 0, CROP, CROP);
+  fill($("#crop-zoom"));
+}
+
+$("#sheet").addEventListener("pointerdown", (e) => { if (e.target.id === "crop") { e.target.setPointerCapture(e.pointerId); crop.from = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
+$("#sheet").addEventListener("pointermove", (e) => {
+  if (e.target.id !== "crop" || crop?.from?.id !== e.pointerId) return;
+  const { img, zoom, from } = crop, scale = Math.min(img.naturalWidth, img.naturalHeight) / zoom / e.target.clientWidth;
+  crop.x -= (e.clientX - from.x) * scale / img.naturalWidth;
+  crop.y -= (e.clientY - from.y) * scale / img.naturalHeight;
+  from.x = e.clientX;
+  from.y = e.clientY;
+  drawCrop();
+});
+["pointerup", "pointercancel"].forEach((t) => $("#sheet").addEventListener(t, () => { if (crop) crop.from = null; }));
+
+async function savePhoto(b) {
+  b.disabled = true;
+  try {
+    const blob = await new Promise((ok) => $("#crop").toBlob(ok, "image/jpeg", .9));
+    whoAmI().foto = (await api("/foto", blob)).foto;
+    render();
+    openSettings();
+    toast("Foto guardada. En la tablet sale en un minuto");
+  } finally { b.disabled = false; }
+}
+
 function openSettings() {
   open = {};
-  $("#sheet").innerHTML = `${sheetHead("Ajustes", users.find((u) => u.id === data.usuario)?.nombre || data.usuario)}
+  crop = null;
+  const me = whoAmI();
+  $("#sheet").innerHTML = `${sheetHead("Ajustes", me?.nombre || data.usuario)}
+    ${me ? `<div class="field"><span>Tu foto</span><div class="my-photo"><span class="face" style="${faceStyle(me)}">${faceText(me)}</span>
+      <label class="chip">${me.foto ? "Cambiar" : "Elegir foto"}<input type="file" id="photo-file" accept="image/*"></label>${me.foto ? '<button class="chip" data-do="quitar-foto">Quitar</button>' : ""}</div></div>` : ""}
     <div class="field"><span>Ocultos</span>${data.ocultos.length ? `<div class="box">${data.ocultos.map((o) => `<div><span class="t">${esc(o.nombre)}<small>${esc(o.id)}</small></span><button class="more" data-do="mostrar" data-id="${esc(o.id)}">Mostrar</button></div>`).join("")}</div>` : '<p class="soft">No has ocultado nada. Se hace desde la ficha de cada dispositivo y vale para los dos.</p>'}</div>
     ${chips('<a class="chip" style="color:inherit;text-decoration:none" href="/">Panel de cocina</a><button class="chip" data-do="salir">Cerrar sesión</button>')}`;
   if (!$("#sheet").open) $("#sheet").showModal();
@@ -748,6 +814,8 @@ const ACTIONS = {
   favorito: async (b) => { await api("/favorito", { entidad: open.id, puesto: b.dataset.on === "true" }); await load(); },
   ocultar: async () => { const id = open.id; await api("/ocultar", { entidad: id, puesto: true }); $("#sheet").close(); toast("Oculto. Se recupera en Ajustes"); await load(); },
   mostrar: async (b) => { await api("/ocultar", { entidad: b.dataset.id, puesto: false }); $("#sheet").close(); await load(); },
+  "guardar-foto": savePhoto,
+  "quitar-foto": async () => { await api("/foto/quitar", {}); whoAmI().foto = null; render(); openSettings(); },
   salir: async () => { await api("/salir", {}); showLogin(); },
   sala: (b) => { heatRoom = b.dataset.id; render(); },
   producto: (b) => openProduct(b.dataset.nombre),
@@ -824,6 +892,7 @@ document.addEventListener("click", async (ev) => {
   else if (b) { try { await ACTIONS[b.dataset.do](b); } catch (e) { toast(e.message); } }
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "crop-zoom") { crop.zoom = +e.target.value; drawCrop(); return; }
   if (e.target.id === "q") { query = e.target.value; limit = 60; $("#results").innerHTML = resultsAll(); }
   if (e.target.type === "range") {
     dragging = true;
@@ -833,6 +902,7 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "photo-file") { if (e.target.files[0]) openCrop(e.target.files[0]); return; }
   if (e.target.id === "periodo") { energy.periodo = e.target.value; pressing = false; render(); return; }
   if (e.target.type !== "range" || !open?.id) return;
   const { accion } = e.target.dataset, v = +e.target.value, x = ent(open.id);
@@ -840,7 +910,7 @@ document.addEventListener("change", (e) => {
   if (accion === "brillo") { x.brillo = v; x.encendida = true; } else if (accion === "posicion") x.posicion = v; else if (accion === "volumen") x.volumen = v / 100; else if (accion === "valor") x.valor = v; else x.kelvin = v;
   send(open.id, accion, { valor: accion === "volumen" ? v / 100 : v });
 });
-$("#sheet").addEventListener("close", () => { open = null; dragging = pressing = false; });
+$("#sheet").addEventListener("close", () => { open = crop = null; dragging = pressing = false; });
 addEventListener("hashchange", () => { pressing = false; render(); });
 
 (async () => {

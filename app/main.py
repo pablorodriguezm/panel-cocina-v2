@@ -40,6 +40,8 @@ GET  /api/consumo         → potencia de ahora, por aparato y consumo de hoy po
 GET  /api/gas             → gasto de gas en directo: horas de caldera de Netatmo, kWh y € (docs/GAS.md)
 POST /api/casa/{orden}    → consigna, preset, modo, corriente, interruptor o musica, solo sobre las entidades de config.yaml
 GET /api/usuario/{id}     → lo de cada uno: su trayecto
+GET /api/fotos            → fotos del bloqueo, de un álbum de Immich (docs/FOTOS.md); GET /api/fotos/{clave}, una, y
+                            /api/fotos/avatar/{usuario}, la de un avatar (se pone en /casa)
 GET /api/usuarios         → avatares de la pantalla de bloqueo y ajustes de pantalla
 /api/hogar-completo/…     → la casa completa (/casa), con clave: app/hogar_api.py
 GET /api/salud            → estado de cada fuente (para depurar)
@@ -62,7 +64,7 @@ from fastapi.staticfiles import StaticFiles
 
 import asyncio
 
-from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, cuentas, datadis, gas, hogar, hogar_api, iptv, mantenimiento, notas, podcasts, tv, demo, energy, house, menu, prevision, reminders, shelly, sources, tickets, wifi
+from . import ahora, aire, avisos, bosch, unifi, calefaccion, calendarios, cargador, cocina, config, copias, cuentas, datadis, gas, hogar, hogar_api, iptv, mantenimiento, notas, podcasts, tv, demo, energy, fotos, house, menu, prevision, reminders, shelly, sources, tickets, wifi
 from .cache import Cached
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -92,6 +94,7 @@ async def lifespan(_: FastAPI):
     state["marks"] = reminders.Marks()
     state["backups"] = copias.Store()
     state["notes"] = notas.Store()
+    state["photos"] = fotos.Album(demo=demo.photos() if DEMO else None)
     state["maintenance"] = mantenimiento.Store()
     state["tv"] = tv.TV(client)
     state["iptv"] = iptv.IPTV(client, state["tv"])
@@ -270,7 +273,36 @@ def _outlook_view(luz: dict | None) -> dict | None:
 
 @app.get("/api/usuarios")
 async def users():
-    return {"usuarios": config.public_users(), **config.screen()}
+    people = [{**u, "foto": fotos.avatar_url(u["id"])} for u in config.public_users()]
+    return {"usuarios": people, **config.screen()}
+
+
+# Una foto no cambia nunca con la misma dirección: la tablet puede guardársela
+PHOTO = {"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"}
+
+
+@app.get("/api/fotos")
+async def photos():
+    return await state["photos"].view()
+
+
+@app.get("/api/fotos/avatar/{user_id}")
+def avatar(user_id: str):
+    data = fotos.avatar(user_id)
+    if data is None:
+        raise HTTPException(404, "Sin foto")
+    return Response(data, media_type="image/jpeg", headers=PHOTO)
+
+
+@app.get("/api/fotos/{key}")
+async def photo(key: str):
+    try:
+        data, kind = await state["photos"].photo(key)
+    except KeyError:
+        raise HTTPException(404, "Esa foto no está en el álbum")
+    except httpx.HTTPError:
+        raise HTTPException(502, "Immich no da la foto")
+    return Response(data, media_type=kind, headers=PHOTO)
 
 
 def _lists() -> list[dict]:
@@ -363,7 +395,7 @@ async def _alerts() -> list[dict]:
                         iptv=state["iptv"].status(), kitchen=state["kitchen"].health(),
                         podcasts=state["podcasts"].status(), charger=state["charger"].health(),
                         meter=state["datadis"].health(), gas=state["gas"].health(), bosch=state["bosch"], guests=state["unifi"].status(),
-                        receipts=state["tickets"].status(),
+                        receipts=state["tickets"].status(), photos=state["photos"].status(),
                         car=(await state["car"].get())["data"])
 
 
@@ -476,6 +508,7 @@ async def health():
     out["recordatorios"] = {l["nombre"]: {"elementos": len(l["items"]), "updated": l["updated"]}
                             for l in state["reminders"].view(config.reminder_lists())}
     out["cuentas_atras"] = state["countdowns"].status()
+    out["fotos"] = state["photos"].status()
     out["menu_a_la_compra"] = state["menu"].status()
     out["compra_marcados"] = state["marks"].status()
     out["calendarios_extra"] = (await state["extra"].get())["fuentes"]

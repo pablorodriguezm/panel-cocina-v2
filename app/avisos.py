@@ -14,6 +14,7 @@ LISTA_SIN_LLEGAR_S = 24 * 3600
 IPTV_CADUCA_DIAS = 10
 DATADIS_DIAS = 2   # sin datos del contador más de esto, sale en Avisos
 TICKETS_HORAS = 12 # sin poder leer el correo de los tickets más de esto, sale en Avisos
+FOTOS_HORAS = 12   # sin poder leer el álbum de Immich más de esto, sale en Avisos
 GAS_HORAS = 6      # sin horas de caldera de Netatmo más de esto, sale en Avisos
 
 
@@ -21,7 +22,7 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
           backups: dict | None = None, iptv: dict | None = None, kitchen: dict | None = None,
           podcasts: dict | None = None, charger: dict | None = None, car: dict | None = None,
           meter: dict | None = None, bosch=None, guests: dict | None = None, gas: dict | None = None,
-          receipts: dict | None = None) -> list[dict]:
+          receipts: dict | None = None, photos: dict | None = None) -> list[dict]:
     """`sources`: bloques de caché por clave; `extra`: fuentes de los calendarios extra; `lists`: las de
     Recordatorios; `shelly`: el estado del envío de la tarifa; `iptv`: el de «Mi lista» de la pestaña TV."""
     out = []
@@ -67,6 +68,9 @@ def build(now: datetime, *, sources: dict[str, dict], extra: dict[str, dict], li
     if receipts and receipts.get("configurado") and receipts.get("error"):
         if not receipts.get("actualizado") or time.time() - receipts["actualizado"] > TICKETS_HORAS * 3600:
             out.append({"id": "tickets", "texto": f"No llegan los tickets del súper. {receipts['error'].splitlines()[0]}"})
+    if photos and photos.get("configurado") and photos.get("error"):
+        if not photos.get("actualizado") or time.time() - photos["actualizado"] > FOTOS_HORAS * 3600:
+            out.append({"id": "fotos", "texto": f"Fotos del bloqueo: {photos['error']}."})
     if kitchen:
         if kitchen.get("error_sensor"):
             out.append({"id": "cocina:sensor", "texto": f"Sin el sensor de la cocina, no hay aviso de fogón olvidado: "

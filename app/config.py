@@ -67,8 +67,8 @@ def ha_token() -> str | None:
 
 
 def public_users() -> list[dict]:
-    """Lo que la pantalla necesita de cada usuario (sin entidades de Home Assistant)."""
-    return [{"id": u["id"], "nombre": u["nombre"], "color": u.get("color", "#6E6358"), "foto": u.get("foto")}
+    """Lo que la pantalla necesita de cada usuario (sin entidades de Home Assistant). La foto la pone app/fotos.py."""
+    return [{"id": u["id"], "nombre": u["nombre"], "color": u.get("color", "#6E6358")}
             for u in load()["usuarios"]]
 
 

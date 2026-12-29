@@ -102,6 +102,30 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 @keyframes spin { to { transform: rotate(360deg); } }
 #lock:has(#boot:not([hidden])) :is(#lock-hint, #avatars) { display: none; }
 
+/* Fotos en el bloqueo (docs/FOTOS.md): detrás de todo, con un velo oscuro donde van la hora y los avatares */
+#lock { isolation: isolate; }
+#lock > * { z-index: 1; }
+#lock > .lock-photos { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #171411; }
+.lock-photos figure { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 2.5s ease; }
+.lock-photos figure.on { opacity: 1; }
+.lock-photos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lock-photos i { display: none; position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(36px) brightness(.8); }
+.lock-photos::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to right, rgba(15, 11, 8, .62), rgba(15, 11, 8, .3) 50%, rgba(15, 11, 8, .06) 80%),
+    linear-gradient(to top, rgba(15, 11, 8, .5), transparent 45%); }
+:root[data-theme="dark"] .lock-photos figure { filter: brightness(.8); }
+#lock.with-photo { --sky-ink: #fff; --sky-soft: rgba(255, 255, 255, .9); }
+#lock.with-photo :is(.lock-clock, .lock-date, .lock-weather, .lock-hint, .lock-power, .avatar .name) { text-shadow: 0 1px 14px rgba(0, 0, 0, .45); }
+#lock.with-photo :is(.on-sky .imp, .now-playing, .lock-boot) { background: rgba(22, 17, 13, .58); }
+/* Una foto vertical en una pantalla apaisada: entera a la derecha, sobre ella misma desenfocada, sin cortar caras */
+@media (orientation: landscape) {
+  .lock-photos .tall i { display: block; }
+  .lock-photos .tall img { left: auto; width: auto; max-width: 62%; -webkit-mask-image: linear-gradient(to right, transparent, #000 18%); mask-image: linear-gradient(to right, transparent, #000 18%); }
+}
+@media (orientation: portrait) {
+  .lock-photos::after { background: linear-gradient(to bottom, rgba(15, 11, 8, .6), rgba(15, 11, 8, .2) 50%, rgba(15, 11, 8, .6)); }
+}
+
 /* «Sonando ahora» en el bloqueo: arriba a la derecha, donde no llega el reloj ni el botón ⏲️ */
 #lock { position: relative; }
 .now-playing { position: absolute; top: 7vh; right: 5vw; width: 400px; display: flex; align-items: center; gap: 14px;
@@ -371,7 +395,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 
 .trip { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .trip + .trip { border-top: 1px solid var(--highlight); }
-.trip .face { width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 600; flex: none; }
+.trip .face { width: 40px; height: 40px; border-radius: 50%; background: var(--c) center / cover; color: #fff; display: grid; place-items: center; font-weight: 600; flex: none; }
 .trip .who { flex: 1; min-width: 0; }
 .trip .who small { display: block; font-size: 13px; color: var(--ink-soft); }
 .trip .mins b { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
