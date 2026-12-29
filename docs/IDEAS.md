@@ -19,7 +19,7 @@ Esfuerzo: **S** una tarde · **M** un fin de semana · **L** más.
 |---|---|---|---|---|
 | 1 | «Ahora importa»: avisos que solo salen cuando tocan (hecha) | 1 | M | — |
 | 2 | Pantalla nocturna y despertar por movimiento (hecha) | 1 | S | — |
-| 3 | Fotos en el bloqueo y en los avatares (pendiente) | 1 | M | Synology o Immich |
+| 3 | Fotos en el bloqueo y en los avatares (hecha) | 1 | M | — |
 | 4 | Qué llevarse hoy, por persona | 1 | S | — |
 | 5 | Buenos días hablado | 1 | S | Nuevo texto del Echo |
 | 6 | QR de la wifi de invitados (hecha) | 1 | S | — |
@@ -80,7 +80,7 @@ Fuente: [Fully Kiosk: motion detection](https://www.fully-kiosk.com/docs/en/feat
 
 ### 3. Fotos en el bloqueo y en los avatares
 
-Ya está en «Pendiente».
+Hecha: `docs/FOTOS.md` (álbum de Immich y avatares desde `/casa`). Lo que sigue es la propuesta original.
 
 - **Avatares:** `web/app.js` ya pinta `foto:` (`faceStyle`). Falta solo servir las imágenes: una carpeta
   `/data/fotos/` con `GET /api/fotos/avatar/{id}` (no URLs de fuera en la config).

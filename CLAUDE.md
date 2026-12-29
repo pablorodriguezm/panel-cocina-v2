@@ -172,6 +172,10 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   anuncia); sus avisos (sal, abrillantador, i-DOS) en Avisos; y el horno en el aviso de horno olvidado. Solo lee. Un
   aparato de Home Connect no usa su potencia de `ahora.ciclos`, que queda de reserva. Los eventos de Home Connect
   vienen desactivados en HA: hay que activarlos.
+- **Fotos** (app/fotos.py, `docs/FOTOS.md`): de fondo en el bloqueo, un álbum de Immich (`fotos` en config.yaml y
+  `IMMICH_API_KEY`, solo de leer) que cambia cada 5 min; de noche, sin fotos, y sin álbum o si falla, el cielo. La tablet
+  recibe claves opacas y solo puede pedir fotos de ese álbum. Los avatares los pone cada uno en `/casa` → Ajustes, con
+  su clave, ya recortados en el móvil (`/data/fotos`). Nunca fotos suyas en el repositorio.
 - **Estructura como el marco original:** barra de navegación a la derecha (avatar, Hoy, Calendario, TV, Tiempo,
   Casa, Energía, Consumo, Tickets, Tareas, Actualizar, Dormir y la hora) con una vista por sección. Las capturas de referencia están en
   github.com/pablorodriguezm/panel-cocina/tree/main/docs/capturas. No volver a una sola pantalla.
@@ -189,7 +193,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
 - Despliegue real: ZimaOS en 192.168.1.34 (Portainer :9000, panel :8090), Home Assistant en 192.168.1.202.
   La configuración vive en el servidor en /DATA/AppData/panel-cocina/config/config.yaml.
 - Secretos solo en variables de Portainer o `.env` (ignorado): `HA_TOKEN`, `PANEL_TOKEN`, `SHELLY_TARIFA_URL`,
-  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `TICKETS_IMAP_SERVIDOR`, `TICKETS_IMAP_USUARIO`, `TICKETS_IMAP_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY`, `CASA_CLAVE_PABLO`, `CASA_CLAVE_RIM` y,
+  `IPTV_SERVIDOR`, `IPTV_USUARIO`, `IPTV_CLAVE`, `OVERCAST_EMAIL`, `OVERCAST_CLAVE`, `DATADIS_USUARIO`, `DATADIS_CLAVE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN`, `TICKETS_IMAP_SERVIDOR`, `TICKETS_IMAP_USUARIO`, `TICKETS_IMAP_CLAVE`, `WIFI_INVITADOS_CLAVE`, `WIFI_INVITADOS_PORTAL`, `UNIFI_API_KEY`, `IMMICH_API_KEY`, `CASA_CLAVE_PABLO`, `CASA_CLAVE_RIM` y,
   en el stack de copias, `SMB_USER` y `SMB_PASSWORD`
   (copia en Bitwarden → ZIMA_OS). `config/config.yaml`
   tampoco se sube.
@@ -209,5 +213,4 @@ del tema con la API de Outline (`documents.search` para encontrarla, `documents.
 
 ## Pendiente
 
-- Foto en los avatares y fotos del Synology en la pantalla de bloqueo.
 - Más cosas por persona.

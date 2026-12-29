@@ -41,7 +41,7 @@ En cualquier vista, el botón ⏲️ pone temporizadores, y el panel avisa si la
 
 ### Pantalla de bloqueo
 
-El cielo cambia de color con la hora. Tocar un avatar abre el panel, sin PIN, y vuelve solo al bloqueo tras un rato sin tocar. Por la noche pasa a un reloj tenue, y si el servidor se reinicia sigue dando la hora hasta que vuelve ([TABLET](docs/TABLET.md)).
+El cielo cambia de color con la hora. Tocar un avatar abre el panel, sin PIN, y vuelve solo al bloqueo tras un rato sin tocar. Por la noche pasa a un reloj tenue, y si el servidor se reinicia sigue dando la hora hasta que vuelve ([TABLET](docs/TABLET.md)). De fondo puede llevar las fotos de un álbum de Immich, y cada avatar, la suya ([FOTOS](docs/FOTOS.md)).
 
 <p align="center"><img src="docs/capturas/bloqueo.png" width="70%" alt="Pantalla de bloqueo con el reloj, el tiempo, los avisos y los avatares"></p>
 

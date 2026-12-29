@@ -17,5 +17,8 @@ def tv_key_path(tmp_path, monkeypatch):
     monkeypatch.setattr(reminders, "MARKS_PATH", tmp_path / "compra-marcados.json")
     from app import tickets
     monkeypatch.setattr(tickets, "DATA_PATH", tmp_path / "tickets.json")
+    from app import fotos
+    monkeypatch.setattr(fotos, "DATA_DIR", tmp_path / "fotos")
+    monkeypatch.delenv("IMMICH_API_KEY", raising=False)
     for k in ("SERVIDOR", "USUARIO", "CLAVE"):
         monkeypatch.delenv(f"TICKETS_IMAP_{k}", raising=False)

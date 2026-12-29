@@ -230,6 +230,13 @@ wifi_invitados:
     # verificar_tls: true      # si la consola tiene un certificado válido
     # ruta: ""                 # con un controlador UniFi Network suelto (no una consola UniFi OS)
 
+# Fotos de fondo en el bloqueo, de un álbum de Immich (docs/FOTOS.md). La clave, solo de leer, en IMMICH_API_KEY
+# (Portainer). Opcional: sin esta sección, el cielo. Las de los avatares se ponen en /casa → Ajustes.
+# fotos:
+#   url: http://192.168.1.10:2283
+#   album: Panel
+#   cada_min: 5
+
 # Electrodomésticos Bosch con Home Connect (docs/BOSCH.md): se descubren solos en Home Assistant. Para no usarlos:
 # bosch: false
 bosch:

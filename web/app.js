@@ -192,6 +192,7 @@ function tick() {
   if (state.user && state.view === "hoy") renderNext();
   renderNight(now);
   nightCheck(now);
+  photoCheck(now);
 }
 
 // ---------- Bloqueo, personas y navegación ----------
@@ -208,12 +209,74 @@ function renderAvatars() {
   $("avatars").querySelectorAll(".avatar").forEach((b) => b.addEventListener("click", () => enter(b.dataset.id)));
 }
 
+// Las fotos de los avatares se ponen en /casa: si alguien cambia la suya, la tablet la enseña sin recargar
+async function refreshUsers() {
+  try {
+    const { usuarios } = await getJSON("/api/usuarios");
+    if (JSON.stringify(usuarios) === JSON.stringify(state.users)) return;
+    state.users = usuarios;
+    renderAvatars();
+    renderLockNotes();
+    if (state.user) {
+      state.user = usuarios.find((u) => u.id === state.user.id) || state.user;
+      renderMe();
+    }
+  } catch (e) { console.warn(e); }
+}
+
+function renderMe() {
+  $("me").setAttribute("style", faceStyle(state.user));
+  $("me").textContent = state.user.foto ? "" : state.user.nombre.charAt(0).toUpperCase();
+}
+
+// ---------- Fotos en el bloqueo (docs/FOTOS.md) ----------
+// Un álbum de Immich, una foto cada pocos minutos con un fundido. Sin álbum, o si Immich falla, el cielo de siempre;
+// de noche no hay fotos (sale el reloj nocturno). Solo se piden con el bloqueo a la vista.
+
+state.photos = { queue: [], every: 300_000, next: 0, busy: false };
+
+function photoCheck(now) {
+  const p = state.photos, box = $("lock-photos");
+  const off = inNight(now) || !box.querySelector(".on");
+  box.hidden = off;
+  $("lock").classList.toggle("with-photo", !off);
+  if (state.users?.length && !state.user && !inNight(now) && !document.hidden && !p.busy && Date.now() >= p.next) nextPhoto();
+}
+
+async function nextPhoto() {
+  const p = state.photos;
+  p.busy = true;
+  p.next = Date.now() + 60_000;  // si falla, no se insiste hasta dentro de un minuto
+  try {
+    if (!p.queue.length) {
+      const d = await getJSON("/api/fotos");
+      p.queue = d.fotos;
+      p.every = d.cada_s * 1000;
+    }
+    const key = p.queue.pop();
+    if (key) {
+      const img = new Image(), src = `/api/fotos/${encodeURIComponent(key)}`;
+      img.src = src;
+      img.alt = "";
+      await img.decode();
+      const [a, b] = $("lock-photos").children, back = a.classList.contains("on") ? b : a;
+      const blur = document.createElement("i");
+      blur.style.backgroundImage = `url("${src}")`;
+      back.replaceChildren(blur, img);
+      back.classList.toggle("tall", img.naturalHeight > img.naturalWidth);
+      back.classList.add("on");
+      (back === a ? b : a).classList.remove("on");
+      p.next = Date.now() + p.every;
+    } else p.next = Date.now() + 10 * 60_000;  // sin álbum: se vuelve a mirar por si se configura
+  } catch (e) { console.warn(e); }
+  p.busy = false;
+  photoCheck(new Date());
+}
+
 function enter(id) {
   state.user = state.users.find((u) => u.id === id) || null;
   if (!state.user) return;
-  const me = $("me");
-  me.setAttribute("style", faceStyle(state.user));
-  me.textContent = state.user.foto ? "" : state.user.nombre.charAt(0).toUpperCase();
+  renderMe();
   $("lock").hidden = true;
   $("main").hidden = false;
   go("hoy");
@@ -3224,6 +3287,7 @@ async function start() {
   state.darkMode = info.modo_oscuro;
   Object.assign(state.night, { cfg: info.noche || null, brightness: info.brillo_noche ?? 10, offMin: info.apagar_tras_min ?? 10 });
   renderAvatars();
+  photoCheck(new Date());
   ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
   // Al girar el móvil, la curva del tiempo se vuelve a dibujar al tamaño nuevo
   let resizing;
@@ -3240,7 +3304,7 @@ async function start() {
   loadGuests();
   setInterval(loadGuests, 6_000);  // invitados esperando en el portal de UniFi: también en el bloqueo
   setInterval(loadNotes, 30_000);  // también en el bloqueo: 📌 en los avatares, número en Tareas y aviso
-  setInterval(() => { loadHome(); if (state.user) loadTrips(); if (state.user && state.view === "tareas") loadMaint();
+  setInterval(() => { loadHome(); refreshUsers(); if (state.user) loadTrips(); if (state.user && state.view === "tareas") loadMaint();
     if (state.user && state.view === "tickets") loadTickets(); }, REFRESH_MS);
   setInterval(loadMenu, 30 * 60_000);  // cambia el lunes; lo pasado a la compra se recoge al tocar
   // Temporizadores y fogón: cada 5 s (también con la pantalla bloqueada) y la cuenta atrás, cada segundo

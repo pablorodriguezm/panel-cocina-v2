@@ -15,6 +15,7 @@ POST /api/hogar-completo/apagar-luces    → {estancia} o toda la casa
 POST /api/hogar-completo/favorito y /ocultar → {entidad, puesto}
 POST /api/hogar-completo/compra/categoria → {producto, categoria}; sin categoria, la automática
 POST /api/hogar-completo/compra/pasar y /compra/saltar → {clave}: algo que puede faltar, a la Compra o descartado
+POST /api/hogar-completo/foto             → la foto de avatar de quien ha entrado (el cuerpo es la imagen); /foto/quitar
 POST /api/hogar-completo/entrar {usuario, clave} y /salir
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from . import compra, config, demo, energy, hogar, hogar_datos, house, menu, sources, tickets
+from . import compra, config, demo, energy, fotos, hogar, hogar_datos, house, menu, sources, tickets
 from .cache import Cached
 
 log = logging.getLogger("hogar")
@@ -77,6 +78,30 @@ async def leave():
 @router.get("")
 async def home(request: Request, who: str = Depends(user)):
     return JSONResponse(_home(request).full_view(who), headers=PRIVATE)
+
+
+@router.post("/foto")
+async def set_photo(request: Request, who: str = Depends(user)):
+    """La foto de avatar de quien ha entrado: solo la suya."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > fotos.MAX_AVATAR:
+            raise HTTPException(413, "La foto pesa demasiado")
+    try:
+        await asyncio.to_thread(fotos.save_avatar, who, bytes(data))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        log.warning("No se puede guardar la foto: %s", e)
+        raise HTTPException(500, "No se puede guardar la foto")
+    return {"foto": fotos.avatar_url(who)}
+
+
+@router.post("/foto/quitar")
+async def remove_photo(who: str = Depends(user)):
+    fotos.delete_avatar(who)
+    return {"foto": None}
 
 
 @router.get("/cambios")

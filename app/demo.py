@@ -596,3 +596,30 @@ def hogar_detections(ids: list[str], since: datetime, now: datetime) -> dict[str
             rows += [{"state": on, "last_changed": t.isoformat()}, {"state": off, "last_changed": (t + timedelta(minutes=2)).isoformat()}]
         out[e] = [r for r in rows if r["last_changed"] <= now.isoformat()]
     return out
+
+
+def photos() -> dict[str, bytes]:
+    """Fotos del bloqueo de mentira: dos paisajes dibujados, uno apaisado y otro vertical."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    def scene(w: int, h: int, top: tuple, low: tuple, hills: list[tuple], sun: tuple) -> bytes:
+        img = Image.new("RGB", (w, h))
+        d = ImageDraw.Draw(img)
+        for y in range(h):
+            t = min(1, y / (h * .7))
+            d.line((0, y, w, y), fill=tuple(round(a + (b - a) * t) for a, b in zip(top, low)))
+        r = min(w, h) * .09
+        d.ellipse((w * .68 - r, h * .36 - r, w * .68 + r, h * .36 + r), fill=sun)
+        for i, color in enumerate(hills):
+            base, k = h * (.55 + .13 * i), 2.1 + i
+            line = [(x, base + h * .07 * math.sin(x / w * k * 3 + i * 1.7) + h * .025 * math.sin(x / w * k * 9 + i))
+                    for x in range(0, w + 8, 8)]
+            d.polygon([(0, h), *line, (w, h)], fill=color)
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=88)
+        return out.getvalue()
+
+    return {"demo-apaisada": scene(1440, 960, (58, 96, 150), (247, 196, 150), [(134, 120, 150), (88, 88, 120), (46, 56, 78)], (255, 236, 200)),
+            "demo-vertical": scene(960, 1280, (120, 180, 210), (240, 232, 205), [(130, 165, 140), (84, 128, 98), (44, 84, 66)], (255, 250, 230))}
