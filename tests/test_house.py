@@ -354,3 +354,26 @@ def test_music_cover_sends_the_ha_token_only_to_home_assistant(monkeypatch):
     assert asyncio.run(run("https://cdn.example/x.jpg")) == (b"img", "image/png")
     assert seen == [("http://ha:8123/api/media_player_proxy/media_player.echo?token=x", "Bearer tok"),
                     ("https://cdn.example/x.jpg", None)]
+
+
+def test_switches_from_config_turn_on_and_off_and_nothing_else(tmp_path, monkeypatch):
+    p = tmp_path / "interruptores.yaml"
+    p.write_text(CFG + "  interruptores: [{entidad: light.cocina, nombre: Luz}, {entidad: switch.vent, nombre: Ventilación, icono: 🌀}, lock.puerta]\n", encoding="utf-8")
+    monkeypatch.setattr(config, "CONFIG_PATH", p)
+    config.load.cache_clear()
+    assert {"light.cocina", "switch.vent"} <= set(house.entities()) and "lock.puerta" not in house.entities()
+    on = {"light.cocina": {"entity_id": "light.cocina", "state": "on", "attributes": {}}}
+    luz, vent = house.build(on)["interruptores"]
+    assert luz == {"entidad": "light.cocina", "nombre": "Luz", "icono": "💡", "encendida": True, "existe": True, "disponible": True}
+    assert (vent["existe"], vent["disponible"], vent["icono"]) == (False, False, "🌀")
+    assert house.command("interruptor", {"entidad": "light.cocina", "encendida": False}, on) == ("light", "turn_off", {"entity_id": "light.cocina"})
+    vent_off = {"switch.vent": {"entity_id": "switch.vent", "state": "off", "attributes": {}}}
+    assert house.command("interruptor", {"entidad": "switch.vent", "encendida": True}, vent_off) == ("switch", "turn_on", {"entity_id": "switch.vent"})
+    for body, states in [({"entidad": "lock.puerta", "encendida": True}, {}), ({"entidad": "switch.otro", "encendida": True}, {}),
+                         ({"entidad": "light.cocina"}, on), ({"entidad": "switch.vent", "encendida": True}, {})]:
+        with pytest.raises(ValueError):
+            house.command("interruptor", body, states)
+
+
+def test_without_switches_there_is_no_card():
+    assert "interruptores" not in house.build({})

@@ -204,6 +204,8 @@ _HOUSE = {
                      [("sensor.entrada", "Entrada", 18.6, "🧥"), ("sensor.cocina", "Cocina", 20.9, "🍲"), ("sensor.jardin", "Jardín", 13.7, "🪴")]]
                     + [{"entidad": "sensor.h_ninos", "nombre": "H. Niños", "temp": 21.1, "icono": "🧸", "humedad": None,
                         "valvula": "climate.ninos"}],
+    "interruptores": [{"entidad": "light.cocina", "nombre": "Luz de la cocina", "icono": "💡", "encendida": True, "existe": True, "disponible": True},
+                      {"entidad": "switch.ventilacion", "nombre": "Ventilación forzada", "icono": "🌀", "encendida": False, "existe": True, "disponible": True}],
     "musica": {"nombre": "Echo Dot Cocina", "estado": "playing", "titulo": "Purple Rain", "artista": "Prince",
                "album": "Purple Rain", "volumen": 0.34, "caratula": None},
 }
@@ -247,6 +249,12 @@ def house_command(action: str, body: dict) -> None:
             m["estado"] = "paused" if m["estado"] == "playing" else "playing"
         elif body.get("accion") == "volumen":
             m["volumen"] = round(min(1, max(0, float(body.get("nivel", 0)))), 2)
+        return
+    if action == "interruptor":
+        x = next((x for x in _HOUSE["interruptores"] if x["entidad"] == body.get("entidad")), None)
+        if x is None:
+            raise ValueError("Esa entidad no está en la configuración de la casa")
+        x["encendida"] = body.get("encendida") is True
         return
     every = [_HOUSE["calefaccion"]["termostato"], *_HOUSE["calefaccion"]["valvulas"], *_HOUSE["aire"]]
     c = next((x for x in every if x["entidad"] == body.get("entidad")), None)

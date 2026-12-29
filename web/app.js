@@ -2212,6 +2212,26 @@ function renderRooms(h) {
   }));
 }
 
+// La luz de la cocina, la ventilación forzada… (casa → interruptores): se tocan para encender o apagar
+function renderSwitches(list) {
+  $("switches").hidden = !list?.length;
+  if (!list?.length) return;
+  // Sin cabecera: los botones ya dicen qué son, y a 1280×800 la música necesita el sitio
+  $("switches").innerHTML = `${state.switchError ? `<p class="err">${esc(state.switchError)}</p>` : ""}
+    <div class="sws">${list.map((x) => `<button class="sw${x.encendida ? " on" : ""}" data-switch="${esc(x.entidad)}" aria-pressed="${x.encendida}"
+      ${state.busy || !x.disponible ? "disabled" : ""}><span class="sw-ic">${esc(x.icono)}</span>
+      <span class="sw-t"><b>${esc(x.nombre)}</b><small>${state.busy === x.entidad ? "…" : !x.existe ? "no está en Home Assistant" : !x.disponible ? "no responde" : x.encendida ? "Encendida" : "Apagada"}</small></span></button>`).join("")}</div>`;
+  $("switches").querySelectorAll("[data-switch]").forEach((b) => b.addEventListener("click", async () => {
+    const x = list.find((i) => i.entidad === b.dataset.switch);
+    state.switchError = null;
+    await houseCommand("interruptor", { entidad: x.entidad, encendida: !x.encendida }, x.entidad);
+    // El fallo se enseña aquí, no en la calefacción
+    state.switchError = state.houseError;
+    state.houseError = null;
+    if (state.switchError) renderHouse();
+  }));
+}
+
 function renderMusic(m) {
   if (!m) { $("music").innerHTML = head("🎵", "Música", "#8E5BC8") + `<p class="empty">Añade el altavoz en config.yaml (casa → musica).</p>`; return; }
   const playing = m.estado === "playing";
@@ -2243,12 +2263,13 @@ function renderHouse() {
   const h = houseData();
   if (!h) {
     ["heating", "rooms", "music"].forEach((id) => { $(id).innerHTML = `<p class="empty">${state.house?.error ? "Home Assistant no responde." : "Cargando…"}</p>`; });
-    $("aircon").hidden = true;
+    $("aircon").hidden = $("switches").hidden = true;
     return;
   }
   renderHeating(h.calefaccion);
   renderAircon(h.aire);
   renderRooms(h);
+  renderSwitches(h.interruptores);
   renderMusic(h.musica);
   const all = [h.calefaccion?.termostato, ...(h.calefaccion?.valvulas || []), ...(h.aire || [])].filter(Boolean);
   const find = (id) => all.find((c) => c.entidad === id);

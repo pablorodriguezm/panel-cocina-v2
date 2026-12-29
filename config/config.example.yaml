@@ -105,6 +105,10 @@ casa:
     - {entidad: sensor.terraza_temperatura, nombre: Terraza}   # de fuera por el nombre: va aparte (o «exterior: true»)
     # Un sensor de una habitación con válvula que se llama distinto en Netatmo: «valvula» para no repetirla
     # - {entidad: sensor.h_rim_temperatura, nombre: H. Rim, valvula: climate.dormitorio_secundario}
+  # Lo que solo se enciende y se apaga (light, switch, fan o input_boolean). Con «icono» se cambia el dibujo.
+  interruptores:
+    - {entidad: light.cocina, nombre: Luz de la cocina, icono: 💡}
+    - {entidad: switch.ventilacion_forzada, nombre: Ventilación forzada, icono: 🌀}
   musica:
     entidad: media_player.echo_dot_cocina    # Alexa Media Player (o Sonos, HomePod…)
     nombre: Cocina

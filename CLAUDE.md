@@ -39,7 +39,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   hay 25 horas (dos «02:00»). En la interfaz, el precio de ahora tiene que verse antes que la media.
 - **Casa** (app/house.py): calefacción Netatmo (termostato de la caldera y válvulas: una tarjeta por habitación con la
   gráfica de hoy, consigna, «vs. ayer», Pausa y Boost), aire Daikin, temperaturas de las estancias (rango de 24 h en
-  una escala común) y la música del Echo Dot de la cocina (`docs/HOME-ASSISTANT.md`). Es lo único del panel de cocina que da órdenes a Home Assistant (además de los
+  una escala común), la luz de la cocina y la ventilación forzada (`casa.interruptores`: solo encender y apagar) y la música del Echo Dot de la cocina (`docs/HOME-ASSISTANT.md`). Es lo único del panel de cocina que da órdenes a Home Assistant (además de los
   anuncios de la cocina y la pausa del cargador): solo a las entidades de config.yaml (y a las válvulas Netatmo que descubre `valvulas: auto`), con consigna acotada, modos y presets permitidos (Pausa = modo off de la válvula),
   reproducir/pausar/volumen, y la corriente del Daikin (`corriente: switch.encendido_aire_acondicionado_switch_0` en su
   equipo de config.yaml; no se corta con el aire en marcha sin confirmarlo).
