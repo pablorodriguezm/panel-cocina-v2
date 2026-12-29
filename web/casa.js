@@ -17,7 +17,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch { re
 let data = null, users = [], source = null, open = null, toastTimer, cameraTimer;
 let pressing = false, dragging = false, late = false;   // con el dedo puesto no se repinta: se perdería el toque
 let query = "", limit = 60, heatRoom = null, shown = "";
-const shop = { periodo: "12m", orden: "veces", todos: false };
+const shop = { periodo: "12m", orden: "veces", todos: false, faltan: false };
 const energy = { que: "casa", periodo: "dia", dia: null };
 let charts = {};
 
@@ -275,7 +275,8 @@ function viewHome() {
   const list = doors(), opened = list.filter(isOpen), lost = list.filter((e) => e.tipo === "lock" && !e.disponible);
   const all = remote("/todo", 60000).data?.entidades || [];
   const people = all.filter((e) => domain(e.id) === "person"), weather = all.find((e) => domain(e.id) === "weather");
-  const up = remote("/compra?periodo=12m", 1800000).data?.subidas.length;
+  const buy = remote("/compra?periodo=12m", 1800000).data, up = buy?.subidas.length, lack = buy?.faltan.filter((p) => !p.en_lista).length;
+  const news = [lack ? `Os ${lack === 1 ? "puede faltar 1 cosa" : `pueden faltar ${lack} cosas`}` : "", up ? `${up} ${up === 1 ? "producto ha subido" : "productos han subido"} de precio` : ""].filter(Boolean).join(" · ");
   const pending = all.filter((e) => domain(e.id) === "update" && e.estado === "on").length, low = lowBatteries(all).length;
   return `<div class="home-top"><h1>${hour < 6 || hour >= 21 ? "Buenas noches" : hour < 14 ? "Buenos días" : "Buenas tardes"}</h1><button class="face" style="--c:${esc(me?.color || "#6E6358")}" data-do="ajustes" aria-label="Ajustes">${esc((me?.nombre || data.usuario)[0].toUpperCase())}</button></div>
     ${weather ? `<p class="soft" style="margin-top:4px">${esc(rawStatus(weather))}</p>` : ""}
@@ -288,7 +289,7 @@ function viewHome() {
     <div class="cols home"><div class="a">${section("", "Favoritos", data.favoritos.length ? grid(data.favoritos.map((id) => data.entidades[id]).filter(Boolean).map((e) => pill(e, true)).join("")) : '<p class="empty">Mantén pulsado un dispositivo y toca «Añadir a favoritos» para tenerlo aquí.</p>')}</div>
     <div class="b">${section("", "Sonando", grid(every().filter((e) => e.tipo === "media_player" && e.estado === "playing").map(mediaPill).join(""), "wide"))}${wide() ? homeExtras() : ""}</div>
     <div class="c">${section("", "Estancias", grid(data.estancias.map((r) => { const i = roomInfo(r); return `<button class="pill" data-go="estancia/${url(r.id)}"><span style="font-size:25px" aria-hidden="true">${esc(r.icono)}</span><span class="t"><b>${esc(r.nombre)}</b><small>${esc(i.text)}</small></span>${i.temp != null ? `<span class="big">${deg(i.temp)}</span>` : ""}</button>`; }).join(""), "wide"))}
-      ${section("", "La compra", grid(`<button class="pill" data-go="compra">${svg("receipt")}<span class="t"><b>Estadísticas</b><small>${up ? `${up} ${up === 1 ? "producto ha subido" : "productos han subido"} de precio` : "Lo que más compráis y lo gastado"}</small></span></button>`, "wide"))}</div></div>`;
+      ${section("", "La compra", grid(`<button class="pill" data-go="compra">${svg("receipt")}<span class="t"><b>Compras y gasto</b><small>${news || "Lo que más compráis y lo gastado"}</small></span></button>`, "wide"))}</div></div>`;
 }
 
 // Al lado, cuando hay sitio: el consumo de hoy y las cámaras
@@ -436,6 +437,10 @@ function viewShop() {
   const notes = [d.sin_leer ? `${s(d.sin_leer, "ticket", "tickets")} sin productos leídos` : "", d.a_medias ? `en ${s(d.a_medias, "ticket", "tickets")} puede faltar o sobrar algún producto` : ""].filter(Boolean).join("; ");
   const item = (p, n) => `<button data-do="producto" data-nombre="${esc(p.nombre)}">${dot(p)}<span class="t">${esc(p.nombre)}<small>${esc(d.supers[p.super].nombre)} · ${much(p)}</small></span><span class="n">${n}</span></button>`;
   const price = (p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${eur(p.antes)} → ${eur(p.precio)}${unit(p)}${p.al_mes >= 0.05 ? ` · unos ${eur(p.al_mes)} más al mes` : ""}</small></span><span class="n ${p.cambio > 0 ? "lead" : ""}">${p.cambio > 0 ? "+" : "−"}${Math.abs(p.cambio)} %</span></div>`;
+  const lack = shop.faltan ? d.faltan : d.faltan.slice(0, 6);
+  // Lo que ya estaba en la Compra no se quita desde aquí; lo pasado con este botón, sí, hasta que lo recoge el Atajo
+  const need = (p) => `<div>${dot(p)}<span class="t">${esc(p.nombre)}<small>${p.cada === 1 ? "Cada día" : `Cada ${p.cada} días`}, hace ${p.hace}</small></span>${p.en_lista && !p.pasado ? '<small class="soft">En la Compra</small>'
+    : `${p.pasado ? "" : `<button class="shop-no" data-do="saltar" data-clave="${esc(p.clave)}" aria-label="${esc(p.nombre)}: no hace falta">${svg("close")}</button>`}<button class="chip" aria-pressed="${p.pasado}" data-do="pasar" data-clave="${esc(p.clave)}" aria-label="${esc(p.nombre)}: ${p.pasado ? "quitar de" : "añadir a"} la Compra">${p.pasado ? "Añadido" : "Añadir"}</button>`}</div>`;
   const most = Math.max(1, ...d.categorias.map((k) => k.importe));
   const group = (k) => {
     const top = Math.max(1, ...k.meses.map((m) => m.importe)), mine = d.productos.filter((p) => p.categoria === k.id).sort((a, b) => b.importe - a.importe);
@@ -446,6 +451,8 @@ function viewShop() {
   };
   return `${top}<div class="cols climate" style="margin-top:22px"><div class="a"><p class="soft">Gastado</p><p class="hero">${num(d.gastado, 2)}<small class="soft">€</small></p>
     <p class="soft">${s(d.compras, "compra", "compras")}${d.media != null ? ` · ${eur(d.media)} de media` : ""}${d.cada_dias ? ` · una cada ${num(d.cada_dias)} días` : ""}</p>
+    ${d.faltan.length ? `<h3 style="margin:28px 0 4px">Os puede faltar</h3><p class="soft" style="margin-bottom:12px">Lo que compráis cada cierto tiempo y ya toca. «Añadir» lo pasa a la lista de la Compra.</p><div class="box">${lack.map(need).join("")}</div>
+      ${d.faltan.length > 6 ? `<button class="more" data-do="compra" data-key="faltan" data-value="${shop.faltan ? "" : "1"}">${shop.faltan ? "Ver menos" : `Ver los ${d.faltan.length}`}</button>` : ""}` : ""}
     ${d.subidas.length ? `<h3 style="margin:28px 0 4px">Ha subido</h3><p class="soft" style="margin-bottom:12px">Lo que compráis a menudo y este último mes ha costado más que nunca en 12 meses.</p><div class="box">${d.subidas.map(price).join("")}</div>` : ""}
     <h3 style="margin-top:28px">En qué se va</h3>${d.categorias.map(group).join("") || '<p class="soft">Aún no hay productos.</p>'}</div>
     <div class="b"><h3 style="margin-bottom:12px">Lo que más compráis</h3><div class="tabs" role="tablist" aria-label="Orden">${tab("orden", "veces", "Más veces")}${tab("orden", "importe", "Más gasto")}</div>
@@ -454,6 +461,13 @@ function viewShop() {
     ${notes ? `<p class="soft" style="margin-top:14px">${notes[0].toUpperCase()}${notes.slice(1)}.</p>` : ""}</div>
     <div class="c">${moved.length ? `<h3 style="margin-bottom:12px">Cambios de precio</h3><div class="box">${moved.map((p) => price({ ...p, al_mes: 0 })).join("")}</div>` : ""}
     <h3 style="margin-top:28px">Por año</h3><div class="plain">${d.anos.map((y) => `<div><span class="t soft">${y.ano}</span><b>${eur(y.total)}</b></div>`).join("") || '<p class="soft">Aún no hay tickets.</p>'}</div></div></div>`;
+}
+
+async function missing(path, clave) {
+  const { faltan } = await api(path, { clave });
+  Object.entries(cache).forEach(([k, c]) => { if (k.startsWith("/compra?") && c.data) c.data.faltan = faltan; });
+  if (path.endsWith("saltar")) toast("No se avisa hasta que lo volváis a comprar");
+  render();
 }
 
 // La ficha de un producto: su categoría, que se puede cambiar
@@ -742,6 +756,8 @@ const ACTIONS = {
     Object.keys(cache).filter((k) => k.startsWith("/compra?")).forEach((k) => { cache[k].at = 0; });
     $("#sheet").close(); toast(`${b.dataset.nombre}: ${b.textContent}`); render();
   },
+  pasar: (b) => missing("/compra/pasar", b.dataset.clave),
+  saltar: (b) => missing("/compra/saltar", b.dataset.clave),
   compra: (b) => { shop[b.dataset.key] = b.dataset.value; render(); },
   energia: (b) => { energy.que = b.dataset.que; if (route().tab !== "energia") { energy.periodo = "mes"; energy.dia = null; location.hash = "energia"; } else render(); },
   mover: (b) => { moveDay(+b.dataset.dir); render(); },

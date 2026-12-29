@@ -118,7 +118,7 @@ Web servida por un contenedor en ZimaOS (repositorio pablorodriguezm/panel-cocin
   a los programas y no se sortea; el usuario comparte el PDF desde su app a una carpeta del iPhone y un Atajo la envía en casa
   (`POST /api/tickets`). Ese PDF es una imagen: se lee con Tesseract, y cuenta lo pagado sin el monedero de DÍA. No quiere registrar pagos con Apple Pay. Si
   no se encuentra el total, «sin importe»: nunca se inventa. Las estadísticas de productos
-  (app/compra.py: lo más comprado, categorías de `app/categorias.yaml` corregibles a mano y subidas de precio) van solo en la casa completa, con clave: el usuario no las quiere en la tablet; ahí, solo el total del año. El repositorio es público: ni tickets ni datos suyos en él.
+  (app/compra.py: lo más comprado, categorías de `app/categorias.yaml` corregibles a mano, subidas de precio y «Os puede faltar», que pasa a la Compra lo que se toca) van solo en la casa completa, con clave: el usuario no las quiere en la tablet; ahí, solo el total del año. El repositorio es público: ni tickets ni datos suyos en él.
 - **Copias de seguridad** (`deploy/copias-compose.yml`, `docs/COPIAS.md`): un stack aparte copia cada noche al
   Synology (SMB, carpeta `copias-zimaos`) los volcados de todas las bases PostgreSQL, `/DATA/AppData` y los volúmenes
   de Docker, sin las fotos de Immich. Avisa al panel al terminar (`POST /api/copias/ok`); si falta día y medio, sale

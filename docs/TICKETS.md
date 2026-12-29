@@ -84,6 +84,11 @@ del año, en «Mes a mes» (`app/compra.py`).
   para las próximas compras.
 - **Ha subido:** lo comprado al menos tres veces en 12 meses cuya última compra, de hace menos de 30 días, costó más que
   todas las anteriores (un 2 % o más). Que acabe una oferta no cuenta. También se avisa en Inicio de la casa completa.
+- **Os puede faltar:** lo que se compra con un ritmo claro (al menos cuatro días distintos en 12 meses) y ya toca. Si la
+  última vez se llevó más cantidad de la normal, se espera más. No sale si después se compró algo parecido en el otro
+  súper (misma primera palabra y categoría), ni si ya se ha ido cuatro veces sin llevárselo. «Añadir» lo pasa a la Compra y
+  el Atajo lo lleva a Recordatorios ([RECORDATORIOS.md](RECORDATORIOS.md)); la ✕ lo quita hasta que se vuelva a comprar.
+  Lo que ya está apuntado sale como «En la Compra». Depende de que lleguen los tickets: sin el último, avisa de más.
 - «Cambios de precio» compara la primera y la última compra del periodo. Los de más del doble o menos de la mitad no
   salen: suelen ser una cifra mal leída.
 
@@ -91,7 +96,7 @@ del año, en «Mes a mes» (`app/compra.py`).
 
 - Los PDF, en `/data/tickets/`, y la lista en `/data/tickets.json`. **No se borran nunca** y entran en la copia de
   seguridad nocturna (`docs/COPIAS.md`).
-- De cada ticket: súper, fecha, número de factura y total. No los productos.
+- De cada ticket: súper, fecha, número de factura, total y productos (los productos solo los da la casa completa).
 - Como el resto de la tablet, la vista no pide clave: la ve cualquiera que abra el panel en la red de casa.
 
 ## Si algo no cuadra

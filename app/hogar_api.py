@@ -14,6 +14,7 @@ POST /api/hogar-completo/orden           → {entidad, accion, valor…}
 POST /api/hogar-completo/apagar-luces    → {estancia} o toda la casa
 POST /api/hogar-completo/favorito y /ocultar → {entidad, puesto}
 POST /api/hogar-completo/compra/categoria → {producto, categoria}; sin categoria, la automática
+POST /api/hogar-completo/compra/pasar y /compra/saltar → {clave}: algo que puede faltar, a la Compra o descartado
 POST /api/hogar-completo/entrar {usuario, clave} y /salir
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from . import compra, config, demo, energy, hogar, hogar_datos, house, sources, tickets
+from . import compra, config, demo, energy, hogar, hogar_datos, house, menu, sources, tickets
 from .cache import Cached
 
 log = logging.getLogger("hogar")
@@ -162,13 +163,35 @@ async def energy_use(request: Request, que: str = "casa", periodo: str = "dia", 
     return JSONResponse(data, headers=PRIVATE)
 
 
+DESDE = "tickets"  # en lo pasado a la Compra (menu.Store), en vez de la semana del menú
+
+
+async def _missing(request: Request) -> list[dict]:
+    """Lo que puede faltar, con lo que ya está en la Compra señalado. Lo tachado en la tablet se acaba de comprar: no sale."""
+    store, today = request.app.state.receipts(), datetime.now(config.zone()).date()
+    found = await asyncio.to_thread(compra.missing, list(store.items), today, store.categories, store.skipped)
+    items, pending = request.app.state.shopping_list(), request.app.state.to_shopping.pending
+    bought = [i["titulo"] for i in items if i.get("marcado")]
+    names, mine = [i["titulo"] for i in items], {p["clave"] for p in pending if p["semana"] == DESDE and not p["entregado"]}
+    return [{**p, "pasado": p["clave"] in mine, "en_lista": p["clave"] in mine or compra.listed(p["nombre"], names)}
+            for p in found if p["clave"] in mine or not compra.listed(p["nombre"], bought)]
+
+
+async def _missing_item(body: dict, request: Request) -> dict:
+    item = next((p for p in await _missing(request) if p["clave"] == body.get("clave")), None)
+    if item is None:
+        raise HTTPException(404, "Eso ya no está en «Os puede faltar»")
+    return item
+
+
 @router.get("/compra")
 async def shopping(request: Request, periodo: str = "12m", _: str = Depends(user)):
     if periodo not in compra.PERIODOS:
         raise HTTPException(400, "Se esperaba periodo: mes, 3m o 12m")
     store, today = request.app.state.receipts(), datetime.now(config.zone()).date()
     return JSONResponse({"supers": {k: {"nombre": s["nombre"], "color": s["color"]} for k, s in tickets.SUPERS.items()},
-                         **await asyncio.to_thread(compra.stats, list(store.items), today, periodo, store.categories)}, headers=PRIVATE)
+                         **await asyncio.to_thread(compra.stats, list(store.items), today, periodo, store.categories),
+                         "faltan": await _missing(request)}, headers=PRIVATE)
 
 
 @router.post("/compra/categoria")
@@ -181,6 +204,22 @@ async def product_category(body: dict, request: Request, _: str = Depends(user))
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
+
+
+@router.post("/compra/pasar")
+async def product_to_shopping(body: dict, request: Request, _: str = Depends(user)):
+    """Pasa algo que puede faltar a la Compra, o lo quita si el Atajo aún no lo ha recogido."""
+    item = await _missing_item(body, request)
+    if item["pasado"] or not item["en_lista"]:
+        request.app.state.to_shopping.toggle(DESDE, {"clave": item["clave"], "recordatorio": item["nombre"]})
+    return {"faltan": await _missing(request)}
+
+
+@router.post("/compra/saltar")
+async def product_skip(body: dict, request: Request, _: str = Depends(user)):
+    item = await _missing_item(body, request)
+    await asyncio.to_thread(request.app.state.receipts().skip, item["clave"], item["ultima"])
+    return {"faltan": await _missing(request)}
 
 
 async def _heating(h: hogar.Hogar) -> dict:

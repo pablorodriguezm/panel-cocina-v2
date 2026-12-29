@@ -1,4 +1,5 @@
-"""Estadísticas de la compra: qué se compra más, en qué categorías se va el dinero y qué ha subido de precio.
+"""Estadísticas de la compra: qué se compra más, en qué categorías se va el dinero, qué ha subido de precio y qué
+puede faltar ya en casa.
 
 Salen de los productos de los tickets (app/tickets.py). Son privadas: solo las da la casa completa, que pide clave
 (`GET /api/hogar-completo/compra`); la vista «Tickets» de la tablet no lleva ningún producto.
@@ -11,10 +12,11 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
 import yaml
 
@@ -24,6 +26,8 @@ OTROS = "otros"
 A_MENUDO = 3      # compras en 12 meses para avisar de que un producto sube
 AVISO_DIAS = 30   # y cuánto dura el aviso desde la última compra
 SUBE_PCT = 2
+FALTA_VECES = 4   # días distintos de compra para saber cada cuánto se compra algo
+FALTA_VISITAS = 4  # compras en ese súper sin llevárselo, cuando ya tocaba: es que ya no se compra
 _N = r"(-?\d+[.,]\d{2})"
 _KG = r"(\d+[.,]\d{1,3})\s*kg"
 _MERCADONA = re.compile(rf"^(\d{{1,3}})\s+(.+?)(?:\s+{_N})?\s+{_N}$")
@@ -155,12 +159,13 @@ def _groups(tickets: list[dict]) -> dict[tuple[str, str, str], dict]:
             at = (t["super"], unit, key)
             if at not in groups and t["super"] == "dia":  # sus nombres se leen de una imagen
                 at = next((g for g in groups if g[:2] == at[:2] and _same(g[2], key)), at)
-            g = groups.setdefault(at, {"nombres": Counter(), "tickets": set(), "cantidad": 0, "importe": 0.0, "precios": []})
+            g = groups.setdefault(at, {"nombres": Counter(), "tickets": set(), "cantidad": 0, "importe": 0.0, "precios": [], "dias": Counter()})
             g["nombres"][name] += 1
             g["tickets"].add(t["id"])
             g["cantidad"] += amount
             g["importe"] += cost
             g["precios"].append((t["fecha"][:10], price))
+            g["dias"][t["fecha"][:10]] += amount
     return groups
 
 
@@ -184,6 +189,62 @@ def rises(tickets: list[dict], today: date, months: int) -> list[dict]:
             out.append({"nombre": _name(g), "super": market, "medida": unit, "antes": top, "precio": now, "cambio": round(change),
                         "fecha": last, "al_mes": round((now - top) * g["cantidad"] / months, 2)})
     return sorted(out, key=lambda p: -p["al_mes"])
+
+
+def _cadence(days: dict[str, float], unit: str) -> tuple[float, float] | None:
+    """Cada cuántos días se compra algo y cuánto debería durar lo último, o None si no hay un ritmo claro."""
+    dates = sorted(days)[-9:]  # lo reciente: los hábitos cambian
+    if len(dates) < FALTA_VECES:
+        return None
+    at = [date.fromisoformat(d) for d in dates]
+    gaps = [(b - a).days for a, b in zip(at, at[1:])]
+    every = median(gaps)
+    if sum(every / 2 <= g <= every * 2 for g in gaps) < len(gaps) * 0.6:
+        return None
+    if unit == "kg":
+        return every, every
+    # Con el doble de lo normal, dura más; sin pasarse, que una oferta grande no lo esconda meses
+    usual = median(days[d] for d in dates[:-1])
+    return every, every * min(2, max(1, days[dates[-1]] / usual)) if usual > 0 else every
+
+
+def _stems(text: str) -> list[str]:
+    return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in _key(text).split()]
+
+
+def listed(name: str, titles: list[str]) -> bool:
+    """¿Está ya en la lista de la compra? Vale lo escrito a mano: «Tomates» cuenta para «Tomate rama»."""
+    mine = _stems(name)
+    return any(t and mine and t[:len(mine)] == mine[:len(t)] for t in map(_stems, titles))
+
+
+def missing(items: list[dict], today: date, chosen: dict[str, str] | None = None, skipped: dict[str, str] | None = None) -> list[dict]:
+    """Lo que se compra con regularidad y, por su ritmo, ya toca. Lo que más se ha pasado de fecha, primero."""
+    since, chosen, skipped = _months(today, 12)[0], chosen or {}, skipped or {}
+    tickets = sorted((t for t in items if since <= t["fecha"][:7] and t["fecha"][:10] <= today.isoformat()), key=lambda t: t["fecha"])
+    visits: dict[str, set[str]] = {}
+    for t in tickets:
+        visits.setdefault(t["super"], set()).add(t["fecha"][:10])
+    groups, kinds = _groups(tickets), {}
+    for (market, _unit, key), g in groups.items():  # la última vez que se compró algo de esa clase en cada súper
+        kind = (key.split()[0], category(_name(g), chosen))
+        g["clase"], last = kind, max(g["dias"])
+        kinds.setdefault(kind, {})[market] = max(last, kinds.get(kind, {}).get(market, ""))
+    out = []
+    for (market, unit, key), g in groups.items():
+        rhythm, last, ident = _cadence(g["dias"], unit), max(g["dias"]), f"{market}|{unit}|{key}"
+        if rhythm is None or skipped.get(ident) == last:
+            continue
+        every, lasts = rhythm
+        ago = (today - date.fromisoformat(last)).days
+        due = (date.fromisoformat(last) + timedelta(days=lasts)).isoformat()
+        if (not lasts <= ago <= 3 * lasts or sum(d > due for d in visits[market]) >= FALTA_VISITAS
+                or any(d > last for m, d in kinds[g["clase"]].items() if m != market)):  # ya se compró en el otro súper
+            continue
+        out.append({"clave": ident, "nombre": _name(g), "super": market, "cada": round(every), "hace": ago, "ultima": last,
+                    "pasa": ago / lasts})
+    out.sort(key=lambda p: (-p["pasa"], p["nombre"]))
+    return [{k: v for k, v in p.items() if k != "pasa"} for p in out]
 
 
 def by_category(tickets: list[dict], since: str, today: date, chosen: dict[str, str]) -> list[dict]:
