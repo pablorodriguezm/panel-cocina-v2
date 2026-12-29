@@ -58,7 +58,9 @@ contenedor `copias`.
 
 ## Restaurar
 
-Probado con una base de datos de ejemplo: volcado → paquete → restauración en un PostgreSQL nuevo.
+Probado el 29 de diciembre de 2026 con la copia de esa noche, en contenedores aparte y sin red: TeslaMate (con los
+mismos datos que en producción), el panel y las bases de datos SQLite. De Outline e Immich solo se comprobó que el
+volcado está completo.
 
 1. Copia el `.tar.gz` del Synology al servidor y descomprímelo: `tar xzf zimaos-….tar.gz` (sale una carpeta `backup/`).
 2. **Ficheros:** copia `backup/AppData/<app>` a `/DATA/AppData/<app>` y los volúmenes que hagan falta desde
@@ -79,6 +81,12 @@ aparte): una copia que nunca se ha restaurado no es de fiar.
 
 - Las apps que guardan en ficheros SQLite (FreshRSS, Wallos, Pi-hole, Karakeep, Portainer) se copian en marcha. A las
   3:30 casi no escriben, pero una copia concreta podría salir inconsistente; con 14 días hay margen para coger otra.
+- Si un fichero desaparece mientras se empaqueta, la copia de esa noche falla entera (`lstat …: no such file or
+  directory` en los registros de `copias`). Pasó con el binlog de Manticore, el buscador de `AppData/photos`, que ya
+  está excluido. Si pasa con otro fichero temporal, añádelo a `BACKUP_EXCLUDE_REGEXP`. Un fallo suelto no sale en
+  Avisos hasta que pasan 36 horas desde la última copia buena.
+- Solo se vuelcan las bases de datos PostgreSQL. Las de MySQL o MariaDB (Monica) se copian como ficheros: valen si la
+  app estaba parada; en marcha, no hay garantía.
 - La copia está en casa: protege de que falle ZimaOS, no de un robo o un incendio. Para eso haría falta una segunda
   copia fuera (Hyper Backup del Synology a la nube, por ejemplo).
 - La hora es 02:30 UTC (03:30 en invierno, 04:30 en verano).

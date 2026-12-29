@@ -38,6 +38,8 @@ def test_el_destino_no_se_recorre(copia):
     "/backup/AppData/big-bear-immich/model-cache/clip/modelo.onnx",
     "/backup/AppData/big-bear-immich/pgdata/base/1",
     "/backup/volumenes/teslamate_teslamate-db/_data/pgdata/base/1",
+    # Manticore lo borra en marcha: el 19 de diciembre desapareció a mitad y tumbó la copia entera
+    "/backup/AppData/photos/manticore/binlog/binlog.0000",
 ])
 def test_fuera_de_la_copia(excluido, ruta):
     assert excluido(ruta)
@@ -47,6 +49,8 @@ def test_fuera_de_la_copia(excluido, ruta):
     "/backup/AppData/panel-cocina/config/config.yaml",
     "/backup/volumenes/panel-cocina_datos/_data/notas.json",
     "/backup/bases-de-datos/teslamate-db.sql.gz",
+    # Del buscador solo se quita el binlog, no el índice
+    "/backup/AppData/photos/manticore/data/indice.meta",
 ])
 def test_dentro_de_la_copia(excluido, ruta):
     assert not excluido(ruta)
