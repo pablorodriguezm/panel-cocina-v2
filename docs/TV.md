@@ -28,8 +28,9 @@ recarga. Se para al poner un podcast, al quitarla con ✕ o al volver a la panta
 | Arrastrar **⇲** | La agranda o la achica, siempre en 16:9: de 220 a 640 px de ancho en la tablet y desde 150 px en el móvil, y nunca más de lo que cabe. |
 
 El sitio y el tamaño se guardan en el navegador de cada aparato (la tablet y el iPhone, cada uno el suyo), como
-proporción del hueco libre: al girar el móvil sigue en la misma zona. Para volver a la esquina de siempre, borra
-`tvMini` del almacenamiento local del navegador.
+proporción del hueco libre: al girar el móvil sigue en la misma zona. **Cada pestaña recuerda los suyos** (abajo en
+Hoy, arriba en Energía…); en una pestaña donde aún no se ha movido, sale donde se dejó la última vez. Para volver a
+la esquina de siempre, borra `tvMini` del almacenamiento local del navegador.
 
 ## De dónde salen las emisiones
 
