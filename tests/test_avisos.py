@@ -1,9 +1,9 @@
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
-from app import avisos, config
+from app import avisos, calefaccion, config
 
 OK = {"data": {}, "stale": False, "error": None}
 
@@ -28,7 +28,10 @@ def test_nothing_to_report_when_all_is_well():
                  extra={"Fórmula 1": {"ok": True, "error": None}}, shelly={"activo": True, "error": None}) == []
 
 
-def test_each_problem_gives_one_alert():
+def test_each_problem_gives_one_alert(monkeypatch):
+    # Con precios fijos, para que no falle al añadir cada trimestre a app/gas.yaml
+    prices = {"TUR.1": [{"desde": date(2026, 10, 1), "eur_kwh": 0.0525259}]}
+    monkeypatch.setattr(calefaccion, "gas_file", lambda: prices)
     out = build(now=datetime(2027, 1, 10, 10),
                 sources={"weather": OK, "prices": {"data": None, "stale": False, "error": "REE sin PVPC"}, "calendar": OK},
                 extra={"Barça": {"ok": False, "error": "404"}, "festivos": {"ok": True, "error": None}},

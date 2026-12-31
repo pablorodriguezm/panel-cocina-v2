@@ -86,7 +86,16 @@ def test_config_overrides(cfg):
     assert calefaccion.stale_gas_price(date(2030, 1, 1)) is None  # precio a mano: no caduca
 
 
-def test_stale_gas_price_warning():
+def test_january_2027_gas_price():
+    # Resolución de 23/12/2026 (BOE-A-2026-27477): 5,792174 cent/kWh y 3,82 €/mes
+    assert calefaccion.gas_price(date(2026, 12, 31))[0] == 0.0525259
+    assert calefaccion.gas_price(date(2027, 1, 1)) == (0.05792174, date(2027, 1, 1))
+
+
+def test_stale_gas_price_warning(monkeypatch):
+    # Con precios fijos, para que no falle al añadir cada trimestre a app/gas.yaml
+    prices = {"TUR.1": [{"desde": date(2026, 10, 1), "eur_kwh": 0.0525259}]}
+    monkeypatch.setattr(calefaccion, "gas_file", lambda: prices)
     assert calefaccion.stale_gas_price(date(2026, 11, 2)) is None
     assert "trimestre nuevo" in calefaccion.stale_gas_price(date(2027, 1, 10))
     assert "No hay precio" in calefaccion.stale_gas_price(date(2025, 9, 1))

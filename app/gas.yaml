@@ -9,6 +9,7 @@
 # Rebajado en 2026 por la crisis de Oriente Medio: RDL 7/2026 a 0,30 €/GJ desde el 22/03; RDL 18/2026, vuelta
 # escalonada (julio 0,39, agosto 0,48, septiembre 0,56 €/GJ); desde octubre, 0,65. El RDL 25/2026 lo bajaría a
 # 0,30 en noviembre y diciembre solo si el IPC del gas subía más de un 15 %: no pasó (factura del 14/12, 0,00234).
+# En enero de 2027 sigue en 0,65 €/GJ (RDL 49/2026, art. 1, epígrafe 1.10.1).
 # La factura aplica el tipo del día en que se emite, a todo su consumo: lo confirman las seis de Curenergía
 # (emitida el 03/03: 0,00234; 05/05 y 12/06: 0,00108; 02/09: 0,00202; 14/10 y 14/12: 0,00234).
 impuesto_gas_eur_kwh:
@@ -26,3 +27,4 @@ TUR.1:
   - {desde: 2026-04-01, eur_kwh: 0.03822924, fijo_eur_mes: 3.93}
   - {desde: 2026-07-01, eur_kwh: 0.04329798, fijo_eur_mes: 3.93}
   - {desde: 2026-10-01, eur_kwh: 0.0525259, fijo_eur_mes: 3.83}
+  - {desde: 2027-01-01, eur_kwh: 0.05792174, fijo_eur_mes: 3.82}  # Resolución de 23/12/2026, BOE-A-2026-27477
